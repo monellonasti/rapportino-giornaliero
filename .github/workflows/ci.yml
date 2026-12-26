@@ -50,7 +50,48 @@ jobs:
       - name: Handler HTTP della build di produzione
         run: npm run test:http
       - name: Audit delle dipendenze di produzione
-        run: npm audit --omit=dev --audit-level=moderate
+        run: npm run audit:prod
+
+  immagine:
+    name: Immagine di produzione
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rapportino
+          POSTGRES_PASSWORD: solo_ci
+          POSTGRES_DB: rapportino_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rapportino"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t rapportino shopify-app
+      - name: Migrazioni e avvio come in produzione
+        run: |
+          cat > prova.env <<'EOF'
+          PORT=3000
+          DATABASE_URL=postgresql://rapportino:solo_ci@localhost:5432/rapportino_test?schema=public
+          SHOPIFY_API_KEY=00000000000000000000000000000000
+          SHOPIFY_API_SECRET=solo-ci
+          SHOPIFY_APP_URL=https://rapportino.test
+          ALLOWED_SHOPS=synthetic.myshopify.com
+          EOF
+          docker run --rm --network host --env-file prova.env rapportino npm run db:migrate
+          docker run -d --name app --network host --env-file prova.env rapportino
+          for i in $(seq 1 30); do curl -fs localhost:3000/healthz && break; sleep 1; done
+          stato() { curl -s -o /dev/null -w '%{http_code}' "localhost:3000$1"; }
+          test "$(stato /healthz)" = 200
+          test "$(stato /auth/login)" = 200
+          test "$(stato '/api/export?date=2026-09-27&format=pdf')" = 401
+      - name: Log dell'app
+        if: failure()
+        run: docker logs app
 
   script:
     name: Script Python
