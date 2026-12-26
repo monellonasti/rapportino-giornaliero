@@ -1,8 +1,8 @@
 # Rapportino Giornaliero — Shopify Admin App
 
-Versione 0.2.0. App embedded Remix/TypeScript, Shopify App Bridge, PostgreSQL/Prisma. Lo script Python che produce lo stesso rapportino è nella cartella [`../python-script`](../python-script).
+Versione 1.0.0. App embedded React Router 7/TypeScript, Shopify App Bridge, PostgreSQL/Prisma. Lo script Python che produce lo stesso rapportino è nella cartella [`../python-script`](../python-script).
 
-**Stato: in uso ogni giorno sullo store (aggiornamento del 28 settembre 2026).** Restano aperte le segnalazioni upstream di Remix descritte in `SECURITY.md`. `npm run deploy` esegue controlli e si ferma se l'audit runtime non passa.
+**Stato: in uso ogni giorno sullo store.** La versione 1.0.0 passa da Remix a React Router 7 con il pacchetto ufficiale `@shopify/shopify-app-react-router`; l'audit delle dipendenze di produzione è pulito (vedi `SECURITY.md`). A ogni pull request GitHub Actions esegue test, build, migrazioni e test sul database PostgreSQL.
 
 ## Cosa contiene
 
@@ -10,7 +10,7 @@ Versione 0.2.0. App embedded Remix/TypeScript, Shopify App Bridge, PostgreSQL/Pr
 - Scope `read_orders,read_products,read_locations`, configurazione app TOML e web TOML per Shopify CLI.
 - Database PostgreSQL con migrazione versionata per sessioni, uscite ed esiti email. Adattatore `@prisma/adapter-pg`, compatibile anche con Node Windows ARM64 senza motore Prisma nativo per le query.
 - Rapportino per data nel fuso del negozio; ordini/articoli paginati, confronto catalogo/prezzo vendita, sconti, riepilogo, pagamenti.
-- Uscite con data, importo, causale, note e ID operatore ricavato dalla sessione; importi in centesimi, validazione e protezione dal doppio invio. Sono registrazioni additive: modifica/annullamento contabile con audit trail è un prossimo sviluppo, non si cancellano uscite dall'interfaccia.
+- Uscite con data, importo, causale, note e ID operatore ricavato dalla sessione; importi in centesimi, validazione e protezione dal doppio invio. Un'uscita del giorno ancora aperto si annulla dalla pagina («Annulla uscita», con conferma): resta registrata con operatore, data e ora dell'annullamento, appare barrata in pagina, PDF ed Excel e non conta più nei totali. Le uscite non si cancellano e dopo la stampa definitiva non si annullano più.
 - Rapportino con lo schema del vecchio file Python in versione più leggibile: indicatori principali in alto, un blocco per vendita (ora, canale, pagamento, righe prodotto, riconciliazione con il totale ordine), riepilogo con vendite, pagamenti del giorno e cassa contanti. Stesso layout in anteprima, stampa browser A4 orizzontale, Excel con quattro fogli e PDF; email con entrambi gli allegati e i numeri principali nel testo. Nessun invio email automatico all'avvio.
 - Stampa bozza e stampa definitiva (vedi sezione 5): la definitiva chiude il giorno, salva una copia non modificabile e la invia al gestore.
 - Webhook firmati di disinstallazione e cambio scope: invalidano tutte le sessioni dello shop. Le uscite e i rapportini definitivi restano nel database per continuità contabile.
@@ -100,7 +100,7 @@ L'utente non può impostare un destinatario arbitrario dall'interfaccia. Il puls
 npm run check
 ```
 
-Genera il client Prisma, poi controlla TOML, TypeScript, test unitari e build: funziona anche su una copia appena scaricata, senza database. I test verificano fuso/orario legale, pagamenti misti, rimborsi di ordini precedenti, duplicati, omaggi, limiti, limite di velocità Shopify (THROTTLED), uscite ripetute con dati uguali o diversi, invio email manuale, validazione ambiente, protezioni API/webhook ed esportazione Excel/PDF.
+Genera il client Prisma e i tipi delle route, poi controlla TOML, TypeScript, test unitari e build: funziona anche su una copia appena scaricata, senza database. Gli stessi controlli, più migrazioni, `test:db`, `test:http` su PostgreSQL e `npm run audit:prod`, girano su GitHub Actions a ogni pull request (`.github/workflows/ci.yml`). I test verificano fuso/orario legale, pagamenti misti, rimborsi di ordini precedenti, duplicati, omaggi, limiti, limite di velocità Shopify (THROTTLED), uscite ripetute con dati uguali o diversi, invio email manuale, annullamento delle uscite, validazione ambiente, protezioni API/webhook ed esportazione Excel/PDF.
 
 Per vedere il rapportino senza Shopify né database:
 
@@ -132,18 +132,19 @@ Prima del rilascio, sul development store:
 
 Le prove reali OAuth/installazione/POS/SMTP richiedono le tue configurazioni e non sono sostituite dai test locali. Vedi `TEST_RESULTS.md` per l'esito effettivamente ottenuto.
 
-## 8. Deploy, dopo risoluzione dei blocchi
+## 8. Deploy
 
-`shopify app deploy` pubblica **configurazione e versioni Shopify**, non ospita il server Remix o il database. Servono un host Node/Docker con HTTPS stabile e PostgreSQL gestito.
+`shopify app deploy` pubblica **configurazione e versioni Shopify**, non ospita il server React Router o il database. Servono un host Node/Docker con HTTPS stabile e PostgreSQL gestito.
 
-1. Risolvi `SECURITY.md` e completa il collaudo. Crea app PROD separata e collega il suo Client ID. Non usare il dev tunnel come application URL permanente.
-2. Nel TOML di produzione sostituisci `client_id`, `application_url`, `auth.redirect_urls` con `https://tuo-host/auth/callback`. Imposta `automatically_update_urls_on_dev = false`. Configura le stesse credenziali e origine nell'ambiente server. Non avviare `app dev` contro l'app PROD.
+1. Completa il collaudo su un development store. Crea app PROD separata e collega il suo Client ID. Non usare il dev tunnel come application URL permanente.
+2. Crea il TOML di produzione con `npm run config:link:prod`: genera `shopify.app.production.toml`, che git ignora perché contiene l'ID e l'indirizzo dell'app di un negozio reale. Imposta `application_url` e `auth.redirect_urls` (`https://tuo-host/auth/callback`) e mantieni scope e webhook del template. Imposta `automatically_update_urls_on_dev = false`. Configura le stesse credenziali e origine nell'ambiente server. Non avviare `app dev` contro l'app PROD.
 3. Provisiona PostgreSQL con TLS, backup/ripristino verificati, accesso di rete ristretto, cifratura a riposo e retention. Sessioni/access token sono dati sensibili: non esporre dump o log. Le uscite conservate dopo disinstallazione richiedono una procedura concordata di esportazione e cancellazione amministrativa.
 4. Build: `npm ci`, `npm run db:generate`, `npm run build`. In alternativa `docker build -t rapportino .`. Non passare segreti in fase di build e non inserirli nell'immagine.
-5. Esegui **una volta come release job** `npm run db:migrate` con `DATABASE_URL` di produzione, poi avvia `npm start` con `NODE_ENV=production`, `PORT` dell'host e tutte le variabili server. Più istanze web devono condividere lo stesso database. Nessun SQLite o filesystem locale per sessioni.
+5. Esegui **una volta come release job** `npm run db:migrate` con `DATABASE_URL` di produzione (la versione 1.0.0 aggiunge la migrazione `202611020001_expense_cancellation`: va applicata prima di avviare il nuovo codice), poi avvia `npm start` con `NODE_ENV=production`, `PORT` dell'host e tutte le variabili server. Più istanze web devono condividere lo stesso database. Nessun SQLite o filesystem locale per sessioni.
 6. Verifica `GET /healthz`: `200 ok` se il database è raggiungibile, `503` altrimenti. Configura timeout e rate limit sul proxy, incluso `/api/email`. Il processo non esegue invii automatici.
-7. Da un checkout con le variabili PROD corrette, `npm run deploy`. Esegue controlli configurazione, ambiente, test, build e audit prima di contattare Shopify. Con le vulnerabilità residue attuali il controllo **fallisce intenzionalmente**. Non aggirarlo per considerare l'app pronta.
-8. Una volta pubblicata la versione, installa sullo store tramite il link della distribuzione personalizzata e ripeti il test essenziale nell'Admin.
+7. Da un checkout con le variabili PROD corrette, `npm run deploy`. Esegue controlli configurazione, ambiente, test, build e `npm run audit:prod` prima di contattare Shopify. L'audit fallisce su ogni segnalazione moderate o più grave che non sia tra le eccezioni motivate (con scadenza) in `scripts/audit-prod.mjs`: non aggiungere eccezioni senza valutarne la raggiungibilità.
+8. Nella Dev Dashboard, in **Settings > Access requests**, richiedi l'accesso ai dati protetti dei clienti: senza, Shopify rifiuta la lettura degli ordini anche se l'app non usa nomi, email o indirizzi.
+9. Una volta pubblicata la versione, installa sullo store tramite il link della distribuzione personalizzata e ripeti il test essenziale nell'Admin.
 
 Per rollback conserva l'immagine precedente e un backup PostgreSQL verificato. Le migrazioni non si annullano automaticamente: verificare compatibilità schema prima di ripristinare codice precedente. Non fare `db push` o reset su produzione.
 
@@ -159,8 +160,8 @@ Per rollback conserva l'immagine precedente e un backup PostgreSQL verificato. L
 ## Riferimenti ufficiali
 
 - [Configurazione Shopify CLI](https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration)
-- [Autenticazione e session storage Remix](https://shopify.dev/docs/api/shopify-app-remix/latest/entrypoints/shopifyapp)
-- [Custom app e distribuzione](https://shopify.dev/docs/api/shopify-app-remix/latest/guide-custom-apps)
+- [Pacchetto Shopify per React Router](https://github.com/Shopify/shopify-app-js/tree/main/packages/apps/shopify-app-react-router)
+- [Template ufficiale Shopify per React Router](https://github.com/Shopify/shopify-app-template-react-router)
 - [Ordini e accesso storico](https://shopify.dev/docs/api/admin-graphql/latest/objects/Order)
 
-L'implementazione segue il template ufficiale Remix ma non eredita una garanzia di sicurezza o di compatibilità futura. Il successivo lavoro prioritario è aggiornare lo stack web a una linea priva delle segnalazioni residue, valutando il successore Shopify React Router prima del rilascio reale.
+L'implementazione segue il template ufficiale Shopify per React Router 7 (React Router 7.18, `@shopify/shopify-app-react-router` 3.0) ma non eredita una garanzia di sicurezza o di compatibilità futura. React Router 8 è uscito, ma il pacchetto Shopify supporta ancora la 7: aggiornare quando lo supporterà.

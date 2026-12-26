@@ -61,3 +61,26 @@ Copia appena scaricata dalla repository, Windows, Node 24.15, Python 3.14. Nessu
 | Query dello script (ordini con `pageInfo` sulle righe e righe oltre le prime 100) | Valide sullo schema Admin API 2026-07 (validatore Shopify) |
 | `npm audit --omit=dev` | Invariato: 9 pacchetti (7 high, 2 moderate); nessuna correzione compatibile, solo migrazione a React Router 7 |
 | Migrazioni, trigger, `test:db` e `test:http` su PostgreSQL | NON ESEGUITI: nessun PostgreSQL o Docker attivo su questa macchina |
+
+## Versione finale 1.0.0, 2 novembre 2026
+
+Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipendenze segnalate e controlli automatici su GitHub Actions.
+
+| Verifica | Risultato |
+|---|---|
+| GitHub Actions su PostgreSQL 16: migrazioni (tabelle e trigger di immutabilità), `test:db`, `test:http` | PASS: prima esecuzione delle migrazioni e dei test sul database reale |
+| `npm run check`: Prisma, tipi delle route, TOML, TypeScript, 50 test (10 file), build React Router | PASS |
+| `npm run audit:prod` | PASS: nessuna segnalazione aperta |
+| Prettier su `app/`, `scripts/`, `tests/` | PASS |
+| Pagina reale `app._index.tsx` in Chrome headless con React Router, App Bridge e rete simulati: email, conferma della definitiva, uscite, annullamento in due passi con focus su «No», riga barrata con operatore e ora, conteggio senza annullate, stampa unica, nessuna stampa inattesa, nessuno scorrimento orizzontale a 390 px | PASS 17/17 |
+| Handler HTTP della build di produzione in memoria senza database | PASS: salute 503, redirect, login con `lang="it"`, API 401 (anche annullamento), origine estranea 403, webhook con firma falsa rifiutato. Questo controllo ha trovato un errore di avvio (`isEmbeddedApp` non più supportato dal pacchetto Shopify per React Router), corretto prima del rilascio |
+| Script Python: 10 test, anche su Linux (Python 3.12, GitHub Actions) | PASS (la pulizia dei test non toglie più i permessi alle cartelle su Linux) |
+| Store, invio email e stampa reali con la nuova versione | DA FARE: provare su development store prima del deploy in produzione |
+
+### Ripetizione del 26 dicembre 2026, prima dell'installazione su uno store
+
+| Verifica | Risultato |
+|---|---|
+| Audit: due segnalazioni high uscite dopo novembre (`effect`, `unzipper`) | CORRETTE con override; `npm audit --omit=dev` riporta 0 vulnerabilità |
+| Typecheck, 50 test, build, configurazione, Prettier; 10 test dello script Python | PASS |
+| Immagine Docker: build, migrazioni e avvio con PostgreSQL 16 | In GitHub Actions a ogni pull request (job «Immagine di produzione») |
