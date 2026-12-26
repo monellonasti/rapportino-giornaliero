@@ -65,13 +65,22 @@ class CalcoloTest(unittest.TestCase):
         self.assertEqual(sale.discount, Decimal('24.00'))
         self.assertEqual(sale.payment, 'Carta')
 
-    def test_arrotondamento_negli_importi_ma_non_negli_articoli(self):
-        report = build_report([order([line('Lampada', '49.90'), line('Arrotondamento', '0.10')], '50.00')],
+    def test_righe_per_il_prezzo_del_negozio_negli_importi_ma_non_negli_articoli(self):
+        report = build_report([order([line('Lampada', '39.90'), line('Arrotondamento', '0.10'),
+                                      line('Articolo personalizzato', '7.90'),
+                                      line('Differenza prezzo con sconto 5,00', '2.10')], '50.00')],
                               '2026-09-26', 'Bottega Demo', 'Europe/Rome')
         self.assertEqual(report.sales[0].items, 1)
+        self.assertEqual([l.adjustment for l in report.sales[0].lines], [False, True, True, True])
         self.assertEqual(report.sales[0].merchandise, Decimal('50.00'))
         self.assertIn('1 articolo venduto', [k[3] for k in report.kpis])
         self.assertEqual([m[1] for m in report.summary if m[0] == 'Articoli venduti'], [1])
+
+    def test_articolo_personalizzato_da_solo_e_l_articolo_venduto(self):
+        sale = build_report([order([line('Articolo personalizzato', '15.00')], '15.00')],
+                            '2026-09-26', 'Bottega Demo', 'Europe/Rome').sales[0]
+        self.assertEqual(sale.items, 1)
+        self.assertFalse(sale.lines[0].adjustment)
 
 
 class FakeResponse:

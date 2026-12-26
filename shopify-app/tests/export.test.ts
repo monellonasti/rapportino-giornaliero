@@ -72,7 +72,7 @@ it("crea Excel e PDF validi includendo le uscite senza interpretare formule nell
   expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
   expect(bytes.toString("latin1")).toContain("%%EOF");
 });
-it("in Excel la riga Arrotondamento ha un trattino al posto della quantità", async () => {
+it("in Excel le righe che portano al prezzo del negozio hanno un trattino al posto della quantità", async () => {
   const money = (amount: string) => ({
     shopMoney: { amount, currencyCode: "EUR" },
   });
@@ -95,7 +95,11 @@ it("in Excel la riga Arrotondamento ha un trattino al posto della quantità", as
     totalDiscountsSet: money("0"),
     totalShippingPriceSet: money("0"),
     lineItems: {
-      nodes: [line("Lampada", "49.90"), line("Arrotondamento", "0.10")],
+      nodes: [
+        line("Lampada", "39.90"),
+        line("Articolo personalizzato", "10.00"),
+        line("Arrotondamento", "0.10"),
+      ],
       pageInfo: { hasNextPage: false, endCursor: null },
     },
     transactions: [],
@@ -119,6 +123,7 @@ it("in Excel la riga Arrotondamento ha un trattino al posto della quantità", as
   const quantity = (label: string) =>
     rows.find(([text]) => text.startsWith(label))?.[1];
   expect(quantity("Lampada")).toBe(1);
+  expect(quantity("Articolo personalizzato")).toBe("–");
   expect(quantity("Arrotondamento")).toBe("–");
   expect(quantity("Totale merce")).toBe(1);
   expect((await pdf(report)).subarray(0, 5).toString()).toBe("%PDF-");

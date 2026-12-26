@@ -113,7 +113,7 @@ describe("rapportino", () => {
     expect(r.orders[0].lines[0].sold).toBe(0);
     expect(r.orders[0].lines[0].compare).toBe(0);
   });
-  it("le righe Arrotondamento contano negli importi ma non negli articoli", () => {
+  it("le righe che portano al prezzo del negozio contano negli importi ma non negli articoli", () => {
     const line = (name: string, amount: string) => ({
       name,
       quantity: 1,
@@ -121,13 +121,12 @@ describe("rapportino", () => {
       discountedTotalSet: money(amount),
       variant: null,
     });
-    const o = order();
-    o.lineItems.nodes = [
-      line("Anello arrotondato", "49.90"),
-      line("Arrotondamento", "0.10"),
-      line(" arrotondamento cassa", "0.05"),
-    ];
-    o.totalPriceSet = o.subtotalPriceSet = money("50.05");
+    const sale = (total: string, ...lines: ReturnType<typeof line>[]) => {
+      const o = order();
+      o.lineItems.nodes = lines;
+      o.totalPriceSet = o.subtotalPriceSet = money(total);
+      return o;
+    };
     const report = (sales: Order[]) =>
       makeReport({
         date: "2026-09-27",
@@ -139,24 +138,43 @@ describe("rapportino", () => {
         expenses: [],
         cashGateways: ["cash"],
       });
-    const r = report([o]);
-    expect(r.orders[0].items).toBe(1);
-    expect(r.orders[0].lines.map((l) => !!l.rounding)).toEqual([
+    const adjusted = sale(
+      "90.00",
+      line("Anello arrotondato", "49.90"),
+      line("Arrotondamento", "0.10"),
+      line(" arrotondamento cassa", "0.05"),
+      line("Articolo personalizzato", "19.10"),
+      line("Differenza prezzo", "2.10"),
+      line("Differenza Prezzo con sconto 5,00", "3.75"),
+      line("Articolo personalizzato con incisione", "15.00"),
+    );
+    const r = report([adjusted]);
+    expect(r.orders[0].items).toBe(2);
+    expect(r.orders[0].lines.map((l) => !!l.adjustment)).toEqual([
       false,
       true,
       true,
+      true,
+      true,
+      true,
+      false,
     ]);
     expect(r.kpis.find((k) => k.label === "Numero vendite")?.hint).toBe(
-      "1 articolo venduto",
+      "2 articoli venduti",
     );
     expect(r.summary.find((m) => m.label === "Articoli venduti")?.value).toBe(
-      1,
+      2,
     );
-    expect(r.orders[0].merchandise).toBe(5005);
-    expect(r.kpis[0].value).toBe(5005);
-    expect(r.warnings.some((w) => w.includes("Arrotondamento"))).toBe(true);
-    // Senza arrotondamenti la nota non compare.
-    expect(report([order()]).warnings.join()).not.toContain("Arrotondamento");
+    expect(r.orders[0].merchandise).toBe(9000);
+    expect(r.kpis[0].value).toBe(9000);
+    const note = (sales: Order[]) =>
+      report(sales).warnings.some((w) => w.includes("prezzo del negozio"));
+    expect(note([adjusted])).toBe(true);
+    // Senza altre righe non c'è un prezzo da aggiustare: è l'articolo venduto.
+    const alone = sale("15.00", line("Articolo personalizzato", "15.00"));
+    expect(report([alone]).orders[0].items).toBe(1);
+    expect(report([alone]).orders[0].lines[0].adjustment).toBeUndefined();
+    expect(note([alone, order()])).toBe(false);
   });
   it("include rimborsi su vecchi ordini, esclude tentativi falliti e duplicati", () => {
     const o = order([

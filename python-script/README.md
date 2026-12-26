@@ -7,7 +7,7 @@ Software per generare il rapportino giornaliero da ordini Shopify e Shopify POS,
 - Raggruppa il report per ordine/vendita, con ora, canale e metodo di pagamento.
 - Mostra per ogni prodotto: quantità, prezzo di confronto, prezzo vendita, totale confronto, sconto importo, sconto %, totale vendita.
 - Nella riga "Totale merce" di ogni vendita include anche lo sconto fatto sull'ordine (es. arrotondamento in cassa), così il totale coincide con il totale ordine senza spedizione.
-- Le righe "Arrotondamento" aggiunte in cassa contano negli importi ma non nel numero di articoli.
+- Le righe aggiunte in cassa per arrivare al prezzo del negozio ("Articolo personalizzato", "Differenza prezzo…", "Arrotondamento") contano negli importi ma non nel numero di articoli, a meno che siano le uniche della vendita.
 - Calcola il riepilogo giornaliero: Totale vendite IVA inclusa ed esclusa, Sconto confronto totale e medio, Sconti applicati Shopify, Totale merce, Totale spedizione, Numero vendite, Percentuale Online, Percentuale POS, Articoli venduti e Scontrino medio, più l'incasso per metodo di pagamento.
 - Esporta un Excel stampabile in A4 orizzontale, con blocchi ordine che non vengono spezzati tra due pagine.
 - Stampa bozza o stampa definitiva: la definitiva viene bloccata, inviata per email al gestore e stampata.

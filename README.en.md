@@ -76,7 +76,7 @@ Credentials go only in the `.env` files, which git ignores.
 
 - **Installed in the first shop on December 26, 2026**, with its own server and database. The first draft matches Shopify's own reports for number of sales, net amount, VAT and total.
 - **Still to do:** enable the email to the manager, which the final print depends on, and install the app in the other shops.
-- **Tests:** 52 automated tests for the app (calculations, the final close, expenses and cancellations, API, Shopify rate limiting, exports) and 11 for the Python script. On every pull request GitHub Actions also runs the migrations and tests against a PostgreSQL database, plus the dependency audit. Verifications and the state of third-party libraries are documented in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) and [`SECURITY.md`](shopify-app/SECURITY.md), in Italian.
+- **Tests:** 52 automated tests for the app (calculations, the final close, expenses and cancellations, API, Shopify rate limiting, exports) and 12 for the Python script. On every pull request GitHub Actions also runs the migrations and tests against a PostgreSQL database, plus the dependency audit. Verifications and the state of third-party libraries are documented in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) and [`SECURITY.md`](shopify-app/SECURITY.md), in Italian.
 - Known limits: EUR only, expected cash without the opening float, compare-at price taken from the current catalog rather than at the time of sale.
 
 ## Data
