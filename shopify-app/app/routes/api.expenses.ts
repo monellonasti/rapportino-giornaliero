@@ -1,4 +1,4 @@
-import type { ActionFunctionArgs } from "@remix-run/node";
+import type { ActionFunctionArgs } from "react-router";
 import { apiAdmin, apiError } from "../api.server";
 import { addExpense } from "../expenses.server";
 export async function action({ request }: ActionFunctionArgs) {

@@ -1,7 +1,12 @@
-import type { HeadersFunction, LoaderFunctionArgs } from "@remix-run/node";
-import { Outlet, useLoaderData, useRouteError } from "@remix-run/react";
-import { boundary } from "@shopify/shopify-app-remix/server";
-import { AppProvider } from "@shopify/shopify-app-remix/react";
+import {
+  Outlet,
+  useLoaderData,
+  useRouteError,
+  type HeadersFunction,
+  type LoaderFunctionArgs,
+} from "react-router";
+import { boundary } from "@shopify/shopify-app-react-router/server";
+import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import { config, requireAdmin } from "../shopify.server";
 import styles from "../style.css?url";
 export const links = () => [{ rel: "stylesheet", href: styles }];
@@ -12,7 +17,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export default function App() {
   const { apiKey } = useLoaderData<typeof loader>();
   return (
-    <AppProvider isEmbeddedApp apiKey={apiKey}>
+    <AppProvider apiKey={apiKey}>
       <Outlet />
     </AppProvider>
   );

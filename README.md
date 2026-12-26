@@ -2,6 +2,8 @@
 
 **Italiano** | [English](README.en.md)
 
+[![CI](https://github.com/monellonasti/rapportino-giornaliero/actions/workflows/ci.yml/badge.svg)](https://github.com/monellonasti/rapportino-giornaliero/actions/workflows/ci.yml)
+
 Il rapportino vendite di fine giornata per negozi che vendono con Shopify POS: prima scritto a mano in Excel, ora generato dagli ordini Shopify, chiuso come definitivo e inviato da solo al gestore.
 
 ![Rapportino definitivo, chiuso e inviato al gestore](docs/screenshots/rapportino-giornaliero-06-definitivo-desktop.png)
@@ -35,6 +37,7 @@ La stessa vendita nei tre passaggi: scritta a mano, nel primo script (ora in UTC
 - **Bozza e definitiva.** La bozza si stampa quante volte serve ed è segnata come BOZZA su pagina, PDF ed Excel. La definitiva salva una copia che non si modifica più, nemmeno dal database, blocca nuove uscite su quel giorno e si può solo ristampare.
 - **Email automatica al gestore** alla chiusura, con il PDF (stampabile ma non modificabile) e l'Excel (fogli protetti). Se l'invio non è confermato, l'app lo segnala e permette di reinviare senza doppioni.
 - **Un design, tre formati:** pagina stampabile in A4 orizzontale, PDF ed Excel con la stessa palette e senza vendite spezzate tra due pagine.
+- **Uscite annullabili prima della chiusura:** un'uscita inserita per errore si annulla con una conferma; resta in elenco barrata, con chi l'ha annullata e quando, e non conta più nei totali.
 - **Script Python** per la stessa procedura da riga di comando: `--stampa bozza` o `--stampa definitiva`, con registro e impronta SHA-256 dei definitivi.
 
 | Riepilogo e cassa | Conferma della stampa definitiva |
@@ -49,7 +52,7 @@ Tutte le immagini sono in [`docs/screenshots`](docs/screenshots).
 
 | Cartella | Contenuto |
 | --- | --- |
-| [`shopify-app/`](shopify-app) | App Shopify incorporata nell'Admin: Remix 2.17, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL con Prisma 6, ExcelJS e PDFKit per gli export, nodemailer per l'email, Vitest (43 test). |
+| [`shopify-app/`](shopify-app) | App Shopify incorporata nell'Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL con Prisma 6, ExcelJS e PDFKit per gli export, nodemailer per l'email, Vitest (50 test). |
 | [`python-script/`](python-script) | Script Python 3 con openpyxl: stesso rapportino in Excel, invio SMTP al gestore e stampa sulla stampante predefinita. |
 | [`docs/screenshots/`](docs/screenshots) | Immagini del progetto con dati inventati. |
 
@@ -70,7 +73,7 @@ Le credenziali vanno solo nei file `.env`, che git ignora.
 ## Stato
 
 - **In produzione:** l'app è stata provata sullo store Shopify ed è usata ogni giorno per chiudere la giornata. Il rapportino automatico è in uso in quattro negozi.
-- **Test:** 43 test automatici per l'app (calcoli, chiusura definitiva, API, limite di velocità Shopify, export) e 10 per lo script Python. Le verifiche fatte e le segnalazioni aperte sulle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
+- **Test:** 50 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export) e 10 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
 - Limiti noti: solo EUR, contanti attesi senza fondo cassa iniziale, prezzo di confronto preso dal catalogo attuale e non storico.
 
 ## Dati

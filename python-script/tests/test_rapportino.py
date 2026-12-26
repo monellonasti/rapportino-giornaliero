@@ -161,8 +161,10 @@ class StampaDefinitivaTest(unittest.TestCase):
 
     def cleanup(self):
         # I definitivi sono in sola lettura: vanno resi scrivibili per cancellarli.
+        # Solo i file: su Linux togliere l'esecuzione a una cartella impedisce di attraversarla.
         for path in self.output.rglob('*'):
-            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            if path.is_file():
+                os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
         self.tmp.cleanup()
 
     def run_cli(self, stampa, send=None):

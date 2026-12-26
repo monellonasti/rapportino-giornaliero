@@ -2,7 +2,15 @@ import fs from "node:fs";
 import "dotenv/config";
 import assert from "node:assert/strict";
 import TOML from "@iarna/toml";
-const config = TOML.parse(fs.readFileSync("shopify.app.toml", "utf8"));
+// In produzione si controlla il file del negozio, che git ignora; altrimenti il template.
+const file = process.argv.includes("--production")
+  ? "shopify.app.production.toml"
+  : "shopify.app.toml";
+assert(
+  fs.existsSync(file),
+  `${file} mancante: crearlo con npm run config:link:prod`,
+);
+const config = TOML.parse(fs.readFileSync(file, "utf8"));
 assert.equal(config.embedded, true);
 assert.equal(config.access_scopes.use_legacy_install_flow, false);
 for (const scope of ["read_orders", "read_products", "read_locations"])
