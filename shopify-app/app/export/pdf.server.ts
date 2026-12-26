@@ -324,7 +324,7 @@ function lineRow(pg: Page, cols: Column[], l: ReportLine, h: number) {
     pg,
     cols,
     [
-      l.rounding ? DASH : String(l.qty),
+      l.adjustment ? DASH : String(l.qty),
       euro(l.compare),
       euro(l.sold),
       l.discount ? euro(l.discount) : DASH,

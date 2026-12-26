@@ -112,6 +112,11 @@ def report_title(report_date):
     return f'Rapportino {article} {GIORNI[day.weekday()]} {day.day} {MESI[day.month - 1]} {day.year}'
 
 
+# Righe che in cassa portano il totale al prezzo del negozio: non sono articoli venduti.
+# "Articolo personalizzato" è il nome che dà Shopify POS quando non se ne scrive uno.
+ADJUSTMENT = re.compile(r'\s*(arrotond|differenza prezzo|articolo personalizzato\s*$)', re.IGNORECASE)
+
+
 @dataclass
 class Line:
     name: str
@@ -121,11 +126,8 @@ class Line:
     total: Decimal
     discount: Decimal
     discount_pct: float
-
-    @property
-    def rounding(self):
-        """Riga "Arrotondamento" della cassa: conta negli importi, non negli articoli."""
-        return bool(re.match(r'\s*arrotond', self.name, re.IGNORECASE))
+    # Riga che porta il totale al prezzo del negozio: conta negli importi, non negli articoli.
+    adjustment: bool = False
 
 
 @dataclass
@@ -191,6 +193,10 @@ def build_sale(order, zone):
         listed = compare * qty
         lines.append(Line(item.get('name', ''), qty, compare, sold, total, listed - total,
                           float((listed - total) / listed) if listed else 0.0))
+    # Se la vendita ha solo queste righe, sono loro l'articolo venduto.
+    if any(not ADJUSTMENT.match(l.name) for l in lines):
+        for l in lines:
+            l.adjustment = bool(ADJUSTMENT.match(l.name))
     lines_total = sum((l.total for l in lines), Decimal('0'))
     compare_total = sum((l.compare * l.qty for l in lines), Decimal('0'))
     # I prezzi di riga escludono gli sconti sull'ordine, il subtotale Shopify li comprende.
@@ -210,7 +216,7 @@ def build_sale(order, zone):
         channel=normalize_channel(order.get('sourceName')),
         payment=' + '.join(labels) or 'Non specificato',
         total=total,
-        items=sum(l.qty for l in lines if not l.rounding),
+        items=sum(l.qty for l in lines if not l.adjustment),
         compare_total=compare_total,
         merchandise=merchandise,
         discount=compare_total - merchandise,
@@ -413,7 +419,7 @@ def _sale(ws, sale, top):
     _height(ws, r, 24)
     r += 1
     for line in sale.lines:
-        values = [line.name, '–' if line.rounding else line.qty, float(line.compare), float(line.sold), float(line.compare * line.qty),
+        values = [line.name, '–' if line.adjustment else line.qty, float(line.compare), float(line.sold), float(line.compare * line.qty),
                   float(line.discount), line.discount_pct, float(line.total)]
         for i, value in enumerate(values):
             _put(ws, r, i + 1, value, font=_font(bold=i == LAST - 1), num_format=LINE_FORMATS[i],

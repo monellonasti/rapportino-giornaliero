@@ -301,7 +301,7 @@ function order(ws: Sheet, o: ReportOrder, top: number) {
   for (const l of o.lines) {
     const values = [
       l.name,
-      l.rounding ? "–" : l.qty,
+      l.adjustment ? "–" : l.qty,
       l.compare / 100,
       l.sold / 100,
       (l.compare * l.qty) / 100,

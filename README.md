@@ -74,7 +74,7 @@ Le credenziali vanno solo nei file `.env`, che git ignora.
 
 - **Installata sul primo negozio il 26 dicembre 2026**, con server e database dedicati. La prima bozza coincide con i report di Shopify per numero di vendite, imponibile, IVA e totale.
 - **Ancora da fare:** attivare l'invio email al gestore, da cui dipende la stampa definitiva, e installare l'app negli altri negozi.
-- **Test:** 52 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export) e 11 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
+- **Test:** 52 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export) e 12 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
 - Limiti noti: solo EUR, contanti attesi senza fondo cassa iniziale, prezzo di confronto preso dal catalogo attuale e non storico.
 
 ## Dati

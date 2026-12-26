@@ -89,5 +89,5 @@ Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipe
 | Server pubblico: API senza accesso 401, origine estranea 403, webhook con firma falsa 401 | PASS |
 | Installazione dall'Admin con i soli permessi di lettura; apertura incorporata e cambio data | PASS |
 | Bozza di una giornata reale confrontata con i report Shopify: numero di vendite, imponibile, IVA, totale | PASS: coincidono |
-| Righe «Arrotondamento» della cassa contate come articoli | CORRETTO: contano negli importi, non negli articoli |
+| Righe della cassa che portano al prezzo del negozio («Arrotondamento», «Articolo personalizzato», «Differenza prezzo») contate come articoli | CORRETTO: contano negli importi, non negli articoli |
 | Invio email, stampa definitiva, stampa su carta | DA FARE |
