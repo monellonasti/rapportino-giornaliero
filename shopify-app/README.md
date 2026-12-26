@@ -2,7 +2,7 @@
 
 Versione 1.0.0. App embedded React Router 7/TypeScript, Shopify App Bridge, PostgreSQL/Prisma. Lo script Python che produce lo stesso rapportino è nella cartella [`../python-script`](../python-script).
 
-**Stato: in uso ogni giorno sullo store.** La versione 1.0.0 passa da Remix a React Router 7 con il pacchetto ufficiale `@shopify/shopify-app-react-router`; l'audit delle dipendenze di produzione è pulito (vedi `SECURITY.md`). A ogni pull request GitHub Actions esegue test, build, migrazioni e test sul database PostgreSQL.
+**Stato: installata sul primo negozio il 26 dicembre 2026.** Invio email e stampa definitiva sono ancora da attivare. La versione 1.0.0 passa da Remix a React Router 7 con il pacchetto ufficiale `@shopify/shopify-app-react-router`; l'audit delle dipendenze di produzione è pulito (vedi `SECURITY.md`). A ogni pull request GitHub Actions esegue test, build, migrazioni e test sul database PostgreSQL.
 
 ## Cosa contiene
 
@@ -88,6 +88,7 @@ L'utente non può impostare un destinatario arbitrario dall'interfaccia. Il puls
 - **Contanti attesi = incassi contanti − rimborsi contanti − uscite**. Non comprende fondo iniziale, versamenti, trasferimenti o riconciliazione della cassa fisica. Non è una chiusura fiscale certificata.
 - Accesso Shopify standard limitato agli ordini degli ultimi 60 giorni. Anche un rimborso odierno su un ordine più vecchio può mancare. Per la completezza storica occorre approvazione `read_all_orders`, aggiornamento TOML/SCOPES e nuova autorizzazione. L'app mostra questo limite nel report; non pretende che il totale sia sempre completo.
 - Il prezzo confronto è quello **attuale** del catalogo, non il prezzo storico alla vendita. In assenza del confronto si usa il prezzo venduto; gli omaggi restano a zero. Sconto confronto e sconti Shopify sono indicatori distinti. I totali di riga sono autorevoli; il prezzo unitario visualizzato è arrotondato ai centesimi.
+- Le righe che in cassa servono ad arrotondare il totale (nome che inizia con «Arrotond…», ad esempio «Arrotondamento») contano negli importi ma non nel numero di articoli: al posto della quantità hanno un trattino.
 - Il PDF usa font standard occidentali: caratteri non supportati sono sostituiti da `?`. Il testo completo Unicode resta in Excel e anteprima. Per cataloghi multilingua aggiungere un font Unicode con licenza appropriata.
 - Per le bozze esportazione ed email rigenerano i dati al momento della richiesta: nuovi ordini o nuove uscite possono cambiare i valori rispetto all'anteprima precedente. Per un giorno chiuso usano la copia definitiva.
 - Ogni vendita mostra il metodo di pagamento registrato da Shopify sull'ordine (`paymentGatewayNames`, con etichette come Carta o Contanti; i gateway in `CASH_GATEWAYS` appaiono come «Contanti»).

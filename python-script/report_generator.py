@@ -122,6 +122,11 @@ class Line:
     discount: Decimal
     discount_pct: float
 
+    @property
+    def rounding(self):
+        """Riga "Arrotondamento" della cassa: conta negli importi, non negli articoli."""
+        return bool(re.match(r'\s*arrotond', self.name, re.IGNORECASE))
+
 
 @dataclass
 class Sale:
@@ -205,7 +210,7 @@ def build_sale(order, zone):
         channel=normalize_channel(order.get('sourceName')),
         payment=' + '.join(labels) or 'Non specificato',
         total=total,
-        items=sum(l.qty for l in lines),
+        items=sum(l.qty for l in lines if not l.rounding),
         compare_total=compare_total,
         merchandise=merchandise,
         discount=compare_total - merchandise,
@@ -408,7 +413,7 @@ def _sale(ws, sale, top):
     _height(ws, r, 24)
     r += 1
     for line in sale.lines:
-        values = [line.name, line.qty, float(line.compare), float(line.sold), float(line.compare * line.qty),
+        values = [line.name, '–' if line.rounding else line.qty, float(line.compare), float(line.sold), float(line.compare * line.qty),
                   float(line.discount), line.discount_pct, float(line.total)]
         for i, value in enumerate(values):
             _put(ws, r, i + 1, value, font=_font(bold=i == LAST - 1), num_format=LINE_FORMATS[i],

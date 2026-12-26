@@ -39,10 +39,6 @@ Comandi ripetibili: `npm ci`, `npm run setup` con DB di test, `npm run check`, `
 
 Non rieseguiti in questo aggiornamento: test HTTP, audit dipendenze, prove su development store e invio reale al gestore.
 
-## Aggiornamento 28 settembre 2026, uso sullo store
-
-L'app è stata provata dall'autore sullo store Shopify ed è usata ogni giorno per la chiusura della giornata. I dettagli delle prove sullo store non sono riportati in questo file.
-
 ## Audit del 29 settembre 2026
 
 Copia appena scaricata dalla repository, Windows, Node 24.15, Python 3.14. Nessun accesso allo store, nessuna email o stampa reale.
@@ -75,7 +71,7 @@ Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipe
 | Pagina reale `app._index.tsx` in Chrome headless con React Router, App Bridge e rete simulati: email, conferma della definitiva, uscite, annullamento in due passi con focus su «No», riga barrata con operatore e ora, conteggio senza annullate, stampa unica, nessuna stampa inattesa, nessuno scorrimento orizzontale a 390 px | PASS 17/17 |
 | Handler HTTP della build di produzione in memoria senza database | PASS: salute 503, redirect, login con `lang="it"`, API 401 (anche annullamento), origine estranea 403, webhook con firma falsa rifiutato. Questo controllo ha trovato un errore di avvio (`isEmbeddedApp` non più supportato dal pacchetto Shopify per React Router), corretto prima del rilascio |
 | Script Python: 10 test, anche su Linux (Python 3.12, GitHub Actions) | PASS (la pulizia dei test non toglie più i permessi alle cartelle su Linux) |
-| Store, invio email e stampa reali con la nuova versione | DA FARE: provare su development store prima del deploy in produzione |
+| Store, invio email e stampa reali con la nuova versione | Store: verificato il 26 dicembre 2026 (sotto). Email e stampa: DA FARE |
 
 ### Ripetizione del 26 dicembre 2026, prima dell'installazione su uno store
 
@@ -84,3 +80,14 @@ Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipe
 | Audit: due segnalazioni high uscite dopo novembre (`effect`, `unzipper`) | CORRETTE con override; `npm audit --omit=dev` riporta 0 vulnerabilità |
 | Typecheck, 50 test, build, configurazione, Prettier; 10 test dello script Python | PASS |
 | Immagine Docker: build, migrazioni e avvio con PostgreSQL 16 | In GitHub Actions a ogni pull request (job «Immagine di produzione») |
+
+### Installazione sul primo negozio, 26 dicembre 2026
+
+| Verifica | Risultato |
+|---|---|
+| Migrazioni e avvio in produzione (PostgreSQL 18, immagine Docker), `/healthz` | PASS |
+| Server pubblico: API senza accesso 401, origine estranea 403, webhook con firma falsa 401 | PASS |
+| Installazione dall'Admin con i soli permessi di lettura; apertura incorporata e cambio data | PASS |
+| Bozza di una giornata reale confrontata con i report Shopify: numero di vendite, imponibile, IVA, totale | PASS: coincidono |
+| Righe «Arrotondamento» della cassa contate come articoli | CORRETTO: contano negli importi, non negli articoli |
+| Invio email, stampa definitiva, stampa su carta | DA FARE |

@@ -16,7 +16,7 @@ In four shops, at the end of every day, staff typed the day's sales into an Exce
 
 1. **Sales on Shopify POS.** I set up a tablet with Shopify POS: every sale is recorded with products, prices, discounts and payment method.
 2. **First script, July 2026.** A Python script generates the report in Excel straight from the day's orders.
-3. **Shopify app and updated script, September 2026.** An app inside the Shopify Admin shows the report, exports it to PDF and Excel, records cash expenses and calculates the expected cash. The final print closes the day and sends the PDF and Excel files to the manager. The Python script got the same design and the same rules. Today the app is used every day in the store.
+3. **Shopify app and updated script, September 2026.** An app inside the Shopify Admin shows the report, exports it to PDF and Excel, records cash expenses and calculates the expected cash. The final print closes the day and sends the PDF and Excel files to the manager. The Python script got the same design and the same rules.
 
 The document is still the one the staff knew: one sale after another, cash totals at the bottom. Where it used to take 20 minutes, it now takes one click, plus a confirmation for the final close.
 
@@ -54,7 +54,7 @@ All images are in [`docs/screenshots`](docs/screenshots).
 
 | Folder | Contents |
 | --- | --- |
-| [`shopify-app/`](shopify-app) | Shopify app embedded in the Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL with Prisma 6, ExcelJS and PDFKit for exports, nodemailer for email, Vitest (50 tests). |
+| [`shopify-app/`](shopify-app) | Shopify app embedded in the Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL with Prisma 6, ExcelJS and PDFKit for exports, nodemailer for email, Vitest (52 tests). |
 | [`python-script/`](python-script) | Python 3 script with openpyxl: the same report in Excel, SMTP delivery to the manager and printing on the default printer. |
 | [`docs/screenshots/`](docs/screenshots) | Project images with made-up data. |
 
@@ -74,8 +74,9 @@ Credentials go only in the `.env` files, which git ignores.
 
 ## Status
 
-- **In production:** the app has been tested on the Shopify store and is used every day to close the day. The automated report is in use in four shops.
-- **Tests:** 50 automated tests for the app (calculations, the final close, expenses and cancellations, API, Shopify rate limiting, exports) and 10 for the Python script. On every pull request GitHub Actions also runs the migrations and tests against a PostgreSQL database, plus the dependency audit. Verifications and the state of third-party libraries are documented in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) and [`SECURITY.md`](shopify-app/SECURITY.md), in Italian.
+- **Installed in the first shop on December 26, 2026**, with its own server and database. The first draft matches Shopify's own reports for number of sales, net amount, VAT and total.
+- **Still to do:** enable the email to the manager, which the final print depends on, and install the app in the other shops.
+- **Tests:** 52 automated tests for the app (calculations, the final close, expenses and cancellations, API, Shopify rate limiting, exports) and 11 for the Python script. On every pull request GitHub Actions also runs the migrations and tests against a PostgreSQL database, plus the dependency audit. Verifications and the state of third-party libraries are documented in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) and [`SECURITY.md`](shopify-app/SECURITY.md), in Italian.
 - Known limits: EUR only, expected cash without the opening float, compare-at price taken from the current catalog rather than at the time of sale.
 
 ## Data

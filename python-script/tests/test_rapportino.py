@@ -65,6 +65,14 @@ class CalcoloTest(unittest.TestCase):
         self.assertEqual(sale.discount, Decimal('24.00'))
         self.assertEqual(sale.payment, 'Carta')
 
+    def test_arrotondamento_negli_importi_ma_non_negli_articoli(self):
+        report = build_report([order([line('Lampada', '49.90'), line('Arrotondamento', '0.10')], '50.00')],
+                              '2026-09-26', 'Bottega Demo', 'Europe/Rome')
+        self.assertEqual(report.sales[0].items, 1)
+        self.assertEqual(report.sales[0].merchandise, Decimal('50.00'))
+        self.assertIn('1 articolo venduto', [k[3] for k in report.kpis])
+        self.assertEqual([m[1] for m in report.summary if m[0] == 'Articoli venduti'], [1])
+
 
 class FakeResponse:
     def __init__(self, status=200, payload=None, headers=None):
