@@ -16,7 +16,7 @@ In quattro negozi, a fine giornata, il personale scriveva a mano in un foglio Ex
 
 1. **Vendite su Shopify POS.** Ho configurato un tablet con Shopify POS: ogni vendita viene registrata con prodotti, prezzi, sconti e metodo di pagamento.
 2. **Primo script, luglio 2026.** Uno script Python genera il rapportino in Excel direttamente dagli ordini del giorno.
-3. **App Shopify e script aggiornato, settembre 2026.** Un'app dentro l'Admin di Shopify mostra il rapportino, lo esporta in PDF ed Excel, registra le uscite di cassa e calcola i contanti attesi. La stampa definitiva chiude la giornata e manda PDF ed Excel al gestore. Lo script Python ha ricevuto lo stesso design e le stesse regole. Oggi l'app è in uso ogni giorno sullo store.
+3. **App Shopify e script aggiornato, settembre 2026.** Un'app dentro l'Admin di Shopify mostra il rapportino, lo esporta in PDF ed Excel, registra le uscite di cassa e calcola i contanti attesi. La stampa definitiva chiude la giornata e manda PDF ed Excel al gestore. Lo script Python ha ricevuto lo stesso design e le stesse regole.
 
 Il documento resta quello che il personale conosceva: una vendita dopo l'altra, i totali di cassa in fondo. Dove servivano 20 minuti ora bastano un clic e, per la chiusura definitiva, una conferma.
 
@@ -52,7 +52,7 @@ Tutte le immagini sono in [`docs/screenshots`](docs/screenshots).
 
 | Cartella | Contenuto |
 | --- | --- |
-| [`shopify-app/`](shopify-app) | App Shopify incorporata nell'Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL con Prisma 6, ExcelJS e PDFKit per gli export, nodemailer per l'email, Vitest (50 test). |
+| [`shopify-app/`](shopify-app) | App Shopify incorporata nell'Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL con Prisma 6, ExcelJS e PDFKit per gli export, nodemailer per l'email, Vitest (52 test). |
 | [`python-script/`](python-script) | Script Python 3 con openpyxl: stesso rapportino in Excel, invio SMTP al gestore e stampa sulla stampante predefinita. |
 | [`docs/screenshots/`](docs/screenshots) | Immagini del progetto con dati inventati. |
 
@@ -72,8 +72,9 @@ Le credenziali vanno solo nei file `.env`, che git ignora.
 
 ## Stato
 
-- **In produzione:** l'app è stata provata sullo store Shopify ed è usata ogni giorno per chiudere la giornata. Il rapportino automatico è in uso in quattro negozi.
-- **Test:** 50 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export) e 10 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
+- **Installata sul primo negozio il 26 dicembre 2026**, con server e database dedicati. La prima bozza coincide con i report di Shopify per numero di vendite, imponibile, IVA e totale.
+- **Ancora da fare:** attivare l'invio email al gestore, da cui dipende la stampa definitiva, e installare l'app negli altri negozi.
+- **Test:** 52 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export) e 11 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
 - Limiti noti: solo EUR, contanti attesi senza fondo cassa iniziale, prezzo di confronto preso dal catalogo attuale e non storico.
 
 ## Dati
