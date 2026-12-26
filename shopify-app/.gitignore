@@ -9,3 +9,6 @@ coverage/
 *.zip
 pgdata/
 preview/
+.react-router/
+# Configurazioni collegate a un negozio reale: solo in locale
+shopify.app.*.toml

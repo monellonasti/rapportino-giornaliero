@@ -1,10 +1,10 @@
-import type { LoaderFunctionArgs } from "@remix-run/node";
 import {
   Form,
   useLoaderData,
   useRevalidator,
   useNavigation,
-} from "@remix-run/react";
+  type LoaderFunctionArgs,
+} from "react-router";
 import { useState, useEffect, useRef } from "react";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { config, requireAdmin } from "../shopify.server";

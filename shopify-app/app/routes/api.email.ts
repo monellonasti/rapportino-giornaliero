@@ -1,4 +1,4 @@
-import type { ActionFunctionArgs } from "@remix-run/node";
+import type { ActionFunctionArgs } from "react-router";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { apiAdmin, apiError, logError } from "../api.server";

@@ -12,10 +12,9 @@ const createDb = () =>
   new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.TEST_DATABASE_URL }),
   });
-const { PrismaSessionStorage } = await import(
-  "@shopify/shopify-app-session-storage-prisma"
-);
-await import("@shopify/shopify-app-remix/adapters/node");
+const { PrismaSessionStorage } =
+  await import("@shopify/shopify-app-session-storage-prisma");
+await import("@shopify/shopify-app-react-router/adapters/node");
 const { Session } = await import("@shopify/shopify-api");
 const { addExpense, cancelExpense } = await import("../app/expenses.server");
 const { default: appDb } = await import("../app/db.server");
@@ -73,9 +72,8 @@ try {
   assert.ok(cancelled?.cancelledAt);
   // Rapportino definitivo: il database ne impedisce modifica e cancellazione e blocca nuove uscite.
   const { asDefinitive, makeReport } = await import("../app/report");
-  const { findClosure, saveClosure, setEmailStatus } = await import(
-    "../app/closures.server"
-  );
+  const { findClosure, saveClosure, setEmailStatus } =
+    await import("../app/closures.server");
   const closed = asDefinitive(
     makeReport({
       date: "2026-09-27",

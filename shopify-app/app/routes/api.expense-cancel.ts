@@ -1,4 +1,4 @@
-import type { ActionFunctionArgs } from "@remix-run/node";
+import type { ActionFunctionArgs } from "react-router";
 import { apiAdmin, apiError } from "../api.server";
 import { cancelExpense } from "../expenses.server";
 // Annulla un'uscita del giorno ancora aperto; l'operatore viene registrato.

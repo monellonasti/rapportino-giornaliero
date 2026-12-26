@@ -12,7 +12,7 @@ Object.assign(process.env, {
   ALLOWED_SHOPS: "synthetic.myshopify.com",
   EMAIL_ENABLED: "false",
 });
-const { createRequestHandler } = await import("@remix-run/node");
+const { createRequestHandler } = await import("react-router");
 const build = await import(
   pathToFileURL(path.resolve("build/server/index.js")).href
 );

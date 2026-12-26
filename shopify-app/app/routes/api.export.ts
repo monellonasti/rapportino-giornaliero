@@ -1,4 +1,4 @@
-import type { LoaderFunctionArgs } from "@remix-run/node";
+import type { LoaderFunctionArgs } from "react-router";
 import { apiAdmin, apiError } from "../api.server";
 import { config } from "../shopify.server";
 import { loadReport } from "../report.server";

@@ -1,4 +1,4 @@
-import type { ActionFunctionArgs } from "@remix-run/node";
+import type { ActionFunctionArgs } from "react-router";
 import { z } from "zod";
 import { apiAdmin, apiError, logError } from "../api.server";
 import { config } from "../shopify.server";

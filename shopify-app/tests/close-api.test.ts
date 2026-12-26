@@ -10,8 +10,7 @@ const mocks = vi.hoisted(() => ({
     appUrl: "https://rapportino.test",
     cashGateways: ["cash"],
     smtp: { manager: "gestore@negozio.test" } as
-      | { manager: string }
-      | undefined,
+      { manager: string } | undefined,
   },
 }));
 vi.mock("../app/shopify.server", () => ({
