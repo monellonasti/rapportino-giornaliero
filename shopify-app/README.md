@@ -146,6 +146,8 @@ Le prove reali OAuth/installazione/POS/SMTP richiedono le tue configurazioni e n
 8. Nella Dev Dashboard, in **Settings > Access requests**, richiedi l'accesso ai dati protetti dei clienti: senza, Shopify rifiuta la lettura degli ordini anche se l'app non usa nomi, email o indirizzi.
 9. Una volta pubblicata la versione, installa sullo store tramite il link della distribuzione personalizzata e ripeti il test essenziale nell'Admin.
 
+Su Railway i passi 4-6 sono in `railway.json`: build dal Dockerfile, migrazioni prima dell'avvio e controllo su `/healthz`; se uno fallisce resta attiva la versione precedente. Servono un servizio PostgreSQL (`DATABASE_URL=${{Postgres.DATABASE_URL}}`) e le variabili della sezione 4; si pubblica con `railway up` da `shopify-app`.
+
 Per rollback conserva l'immagine precedente e un backup PostgreSQL verificato. Le migrazioni non si annullano automaticamente: verificare compatibilità schema prima di ripristinare codice precedente. Non fare `db push` o reset su produzione.
 
 ## Risoluzione problemi
