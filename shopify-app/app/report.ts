@@ -96,6 +96,8 @@ export interface ReportLine {
   total: number;
   discount: number;
   discountPercent: number;
+  // Riga "Arrotondamento" della cassa: conta negli importi, non negli articoli.
+  rounding?: boolean;
 }
 export interface ReportOrder {
   id: string;
@@ -223,6 +225,9 @@ export function paymentLabel(gateway: string, cashGateways: string[] = []) {
   return gateway.trim();
 }
 
+// In cassa il totale si arrotonda con una riga apposita, che non è un articolo venduto.
+const isRounding = (name: string) => /^\s*arrotond/i.test(name);
+
 export function makeReport(input: {
   date: string;
   shopName: string;
@@ -264,7 +269,8 @@ export function makeReport(input: {
           ? cents(l.variant.compareAtPrice)
           : sold;
       const list = compare * l.quantity;
-      items += l.quantity;
+      const rounding = isRounding(l.name);
+      if (!rounding) items += l.quantity;
       orderCompare += list;
       linesTotal += total;
       return {
@@ -275,6 +281,7 @@ export function makeReport(input: {
         total,
         discount: list - total,
         discountPercent: list ? (list - total) / list : 0,
+        ...(rounding && { rounding }),
       };
     });
     // I totali di riga escludono gli sconti sull'ordine, il subtotale Shopify li comprende.
@@ -330,6 +337,10 @@ export function makeReport(input: {
     "Prezzo confronto: valore attuale del catalogo, non storico. Sconti confronto diversi dagli sconti applicati da Shopify.",
     "Contanti attesi senza fondo iniziale, versamenti o trasferimenti; totale di tutte le sedi. Verificare i gateway contanti e confrontare con Shopify POS.",
   ];
+  if (orders.some((o) => o.lines.some((l) => l.rounding)))
+    warnings.push(
+      "Le righe «Arrotondamento» contano negli importi ma non nel numero di articoli.",
+    );
   for (const o of input.movements) {
     if (o.test) continue;
     if (o.transactions.length >= 100)

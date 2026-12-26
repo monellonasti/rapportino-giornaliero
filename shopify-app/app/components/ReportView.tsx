@@ -62,7 +62,7 @@ function OrderCard({ order: o }: { order: ReportOrder }) {
             {o.lines.map((l, i) => (
               <tr key={i}>
                 <td className="product">{l.name}</td>
-                <td className="num">{l.qty}</td>
+                <td className="num">{l.rounding ? <Nil /> : l.qty}</td>
                 <td className="num">{euro(l.compare)}</td>
                 <td className="num">{euro(l.sold)}</td>
                 <td className="num">

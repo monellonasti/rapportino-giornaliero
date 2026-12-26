@@ -72,6 +72,57 @@ it("crea Excel e PDF validi includendo le uscite senza interpretare formule nell
   expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
   expect(bytes.toString("latin1")).toContain("%%EOF");
 });
+it("in Excel la riga Arrotondamento ha un trattino al posto della quantità", async () => {
+  const money = (amount: string) => ({
+    shopMoney: { amount, currencyCode: "EUR" },
+  });
+  const line = (name: string, amount: string) => ({
+    name,
+    quantity: 1,
+    originalUnitPriceSet: money(amount),
+    discountedTotalSet: money(amount),
+    variant: null,
+  });
+  const sale: Order = {
+    id: "1",
+    name: "#1",
+    createdAt: "2026-09-27T10:00:00Z",
+    sourceName: "pos",
+    cancelledAt: null,
+    test: false,
+    totalPriceSet: money("50.00"),
+    totalTaxSet: money("0"),
+    totalDiscountsSet: money("0"),
+    totalShippingPriceSet: money("0"),
+    lineItems: {
+      nodes: [line("Lampada", "49.90"), line("Arrotondamento", "0.10")],
+      pageInfo: { hasNextPage: false, endCursor: null },
+    },
+    transactions: [],
+  };
+  const report = makeReport({
+    date: "2026-09-27",
+    shopName: "Test",
+    timezone: "Europe/Rome",
+    currency: "EUR",
+    sales: [sale],
+    movements: [],
+    expenses: [],
+    cashGateways: ["cash"],
+  });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load((await excel(report)) as never);
+  const rows: [string, unknown][] = [];
+  book
+    .getWorksheet("Rapportino")!
+    .eachRow((row) => rows.push([row.getCell(1).text, row.getCell(2).value]));
+  const quantity = (label: string) =>
+    rows.find(([text]) => text.startsWith(label))?.[1];
+  expect(quantity("Lampada")).toBe(1);
+  expect(quantity("Arrotondamento")).toBe("–");
+  expect(quantity("Totale merce")).toBe(1);
+  expect((await pdf(report)).subarray(0, 5).toString()).toBe("%PDF-");
+});
 it("impagina su più pagine le giornate con molte vendite", async () => {
   const money = (amount: string) => ({
     shopMoney: { amount, currencyCode: "EUR" },
