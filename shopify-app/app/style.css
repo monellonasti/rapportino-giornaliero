@@ -355,6 +355,8 @@ input:focus-visible {
 /* Tabelle */
 .table-wrap {
   overflow-x: auto;
+  /* Contiene gli elementi posizionati (es. testo per lettori di schermo) dentro lo scorrimento. */
+  position: relative;
 }
 table {
   width: 100%;
