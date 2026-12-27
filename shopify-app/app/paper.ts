@@ -37,8 +37,9 @@ export function layoutFor(
       places.map((below) => ({ scale, pad: 0.8, below })),
     ),
   ];
-  // Oltre 60 vendite è inutile provare.
-  return (report.orders.length <= 60 && layouts.find(fits)) || FLOW;
+  // Se non basta la misura più piccola, è inutile provare le altre.
+  const possible = layouts.slice(-places.length).some(fits);
+  return (possible && layouts.find(fits)) || FLOW;
 }
 
 export const DASH = "–";
