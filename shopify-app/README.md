@@ -11,7 +11,7 @@ Versione 1.0.0. App embedded React Router 7/TypeScript, Shopify App Bridge, Post
 - Database PostgreSQL con migrazione versionata per sessioni, uscite ed esiti email. Adattatore `@prisma/adapter-pg`, compatibile anche con Node Windows ARM64 senza motore Prisma nativo per le query.
 - Rapportino per data nel fuso del negozio; ordini/articoli paginati, confronto catalogo/prezzo vendita, sconti, riepilogo, pagamenti.
 - Uscite con data, importo, causale, note e ID operatore ricavato dalla sessione; importi in centesimi, validazione e protezione dal doppio invio. Un'uscita del giorno ancora aperto si annulla dalla pagina («Annulla uscita», con conferma): resta registrata con operatore, data e ora dell'annullamento, appare barrata in pagina, PDF ed Excel e non conta più nei totali. Le uscite non si cancellano e dopo la stampa definitiva non si annullano più.
-- Rapportino con lo schema del vecchio file Python in versione più leggibile: indicatori principali in alto, un blocco per vendita (ora, canale, pagamento, righe prodotto, riconciliazione con il totale ordine), riepilogo con vendite, pagamenti del giorno e cassa contanti. Stesso layout in anteprima, stampa browser A4 orizzontale, Excel con quattro fogli e PDF; email con entrambi gli allegati e i numeri principali nel testo. Nessun invio email automatico all'avvio.
+- Rapportino con lo schema del vecchio file Python in versione più leggibile: indicatori principali in alto, un blocco per vendita (ora, canale, pagamento, righe prodotto, riconciliazione con il totale ordine), riepilogo con vendite, pagamenti del giorno e cassa contanti. Stessi dati in anteprima, stampa, PDF ed Excel con quattro fogli. PDF e stampa mettono la giornata in un foglio A4 orizzontale, con il riepilogo a destra delle vendite; email con entrambi gli allegati e i numeri principali nel testo. Nessun invio email automatico all'avvio.
 - Stampa bozza e stampa definitiva (vedi sezione 5): la definitiva chiude il giorno, salva una copia non modificabile e la invia al gestore.
 - Webhook firmati di disinstallazione e cambio scope: invalidano tutte le sessioni dello shop. Le uscite e i rapportini definitivi restano nel database per continuità contabile.
 
@@ -93,6 +93,7 @@ L'utente non può impostare un destinatario arbitrario dall'interfaccia. Il puls
 - Per le bozze esportazione ed email rigenerano i dati al momento della richiesta: nuovi ordini o nuove uscite possono cambiare i valori rispetto all'anteprima precedente. Per un giorno chiuso usano la copia definitiva.
 - Ogni vendita mostra il metodo di pagamento registrato da Shopify sull'ordine (`paymentGatewayNames`, con etichette come Carta o Contanti; i gateway in `CASH_GATEWAYS` appaiono come «Contanti»).
 - La riga «Totale merce» di ogni vendita usa il subtotale Shopify (`subtotalPriceSet`): comprende gli sconti sull'ordine (es. arrotondamenti in cassa), che i totali di riga escludono, e li indica accanto all'etichetta. Con la spedizione riconcilia il totale ordine; eventuali differenze residue (tasse escluse, mance, sconti sulla spedizione) compaiono come «Altre voci dell'ordine». Totale merce e sconto confronto del riepilogo seguono la stessa regola.
+- PDF e stampa scelgono la misura più comoda con cui la giornata entra in un foglio A4 orizzontale: prima stringono le righe, poi riducono il testo fino a circa 6 punti (`app/paper.ts`). Se non basta, il dettaglio prosegue su altre pagine. Se il dispositivo stampa comunque in verticale, il riepilogo va sotto le vendite.
 - Stampa tramite dialogo browser, non stampa silenziosa. Anteprima, Excel e PDF riprendono la struttura del vecchio file Python ma non ne sono copie grafiche identiche.
 
 ## 7. Test automatici e collaudo Shopify
@@ -109,7 +110,7 @@ Per vedere il rapportino senza Shopify né database:
 npm run preview:report
 ```
 
-Crea in `preview/` anteprima HTML, Excel e PDF con dati di esempio. Con `npm run preview:report -- --ordini 30` simula una giornata con molte vendite per controllare l'impaginazione su più pagine.
+Crea in `preview/` anteprima HTML, Excel e PDF con dati di esempio. Con `npm run preview:report -- --ordini 30` simula una giornata con molte vendite per controllare l'impaginazione su più pagine. L'HTML è statico: la misura automatica della stampa si vede solo nell'app.
 
 Per il test reale PostgreSQL usa **solo un database di test dedicato** già migrato:
 

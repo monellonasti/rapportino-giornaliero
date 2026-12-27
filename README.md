@@ -36,7 +36,7 @@ La stessa vendita nei tre passaggi: scritta a mano, nel primo script (ora in UTC
 - **Conti che tornano.** Lo sconto fatto sull'ordine entra nel Totale merce; i contanti arrivano dalle transazioni, anche nei pagamenti misti carta più contanti; rimborsi e uscite di cassa scalano i contanti attesi.
 - **Bozza e definitiva.** La bozza si stampa quante volte serve ed è segnata come BOZZA su pagina, PDF ed Excel. La definitiva salva una copia che non si modifica più, nemmeno dal database, blocca nuove uscite su quel giorno e si può solo ristampare.
 - **Email automatica al gestore** alla chiusura, con il PDF (stampabile ma non modificabile) e l'Excel (fogli protetti). Se l'invio non è confermato, l'app lo segnala e permette di reinviare senza doppioni.
-- **Un design, tre formati:** pagina stampabile in A4 orizzontale, PDF ed Excel con la stessa palette e senza vendite spezzate tra due pagine.
+- **Un design, tre formati:** pagina, PDF ed Excel con la stessa palette. PDF e stampa mettono la giornata in un solo foglio A4 orizzontale, come il vecchio foglio compilato a mano: il testo si adatta alle vendite e solo nelle giornate eccezionali si prosegue su altre pagine, senza vendite spezzate.
 - **Uscite annullabili prima della chiusura:** un'uscita inserita per errore si annulla con una conferma; resta in elenco barrata, con chi l'ha annullata e quando, e non conta più nei totali.
 - **Script Python** per la stessa procedura da riga di comando: `--stampa bozza` o `--stampa definitiva`, con registro e impronta SHA-256 dei definitivi.
 
@@ -52,7 +52,7 @@ Tutte le immagini sono in [`docs/screenshots`](docs/screenshots).
 
 | Cartella | Contenuto |
 | --- | --- |
-| [`shopify-app/`](shopify-app) | App Shopify incorporata nell'Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL con Prisma 6, ExcelJS e PDFKit per gli export, nodemailer per l'email, Vitest (52 test). |
+| [`shopify-app/`](shopify-app) | App Shopify incorporata nell'Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL con Prisma 6, ExcelJS e PDFKit per gli export, nodemailer per l'email, Vitest (60 test). |
 | [`python-script/`](python-script) | Script Python 3 con openpyxl: stesso rapportino in Excel, invio SMTP al gestore e stampa sulla stampante predefinita. |
 | [`docs/screenshots/`](docs/screenshots) | Immagini del progetto con dati inventati. |
 
@@ -74,7 +74,7 @@ Le credenziali vanno solo nei file `.env`, che git ignora.
 
 - **Installata sul primo negozio il 26 dicembre 2026**, con server e database dedicati. La prima bozza coincide con i report di Shopify per numero di vendite, imponibile, IVA e totale.
 - **Ancora da fare:** attivare l'invio email al gestore, da cui dipende la stampa definitiva, e installare l'app negli altri negozi.
-- **Test:** 52 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export) e 12 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
+- **Test:** 60 test automatici per l'app (calcoli, chiusura definitiva, uscite e annullamenti, API, limite di velocità Shopify, export, impaginazione) e 12 per lo script Python. A ogni pull request GitHub Actions esegue anche migrazioni e test su un database PostgreSQL e l'audit delle dipendenze. Verifiche e stato delle librerie di terze parti sono in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) e [`SECURITY.md`](shopify-app/SECURITY.md).
 - Limiti noti: solo EUR, contanti attesi senza fondo cassa iniziale, prezzo di confronto preso dal catalogo attuale e non storico.
 
 ## Dati

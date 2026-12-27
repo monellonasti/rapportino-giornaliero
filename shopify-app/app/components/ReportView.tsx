@@ -12,6 +12,7 @@ import {
   type Report,
   type ReportOrder,
 } from "../report";
+import { PrintSheet } from "./PrintSheet";
 
 const Nil = () => <span className="nil">–</span>;
 
@@ -396,6 +397,7 @@ export function ReportView({
           ))}
         </ul>
       </footer>
+      <PrintSheet report={report} />
     </article>
   );
 }
