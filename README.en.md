@@ -38,7 +38,7 @@ Interface and documents are in Italian, as used in the shops.
 - **Totals that add up.** Order-level discounts are included in the merchandise total; cash comes from the actual transactions, including split card and cash payments; refunds and cash expenses are subtracted from the expected cash.
 - **Draft and final.** The draft can be printed as often as needed and is marked BOZZA (draft) on screen, in the PDF and in Excel. The final print saves a copy that can no longer be changed, not even in the database, blocks new expenses for that day and can only be reprinted.
 - **Automatic email to the manager** at closing, with the PDF (printable but not editable) and the Excel file (protected sheets). If delivery isn't confirmed, the app says so and allows a resend without duplicates.
-- **One design, three formats:** printable A4 landscape page, PDF and Excel with the same palette and no sale split across two pages.
+- **One design, three formats:** page, PDF and Excel with the same palette. PDF and print fit the day on a single A4 landscape sheet, like the old hand-filled one: the text adapts to the number of sales, and only exceptional days continue on further pages, with no sale split between them.
 - **Expenses can be cancelled before closing:** an expense entered by mistake is cancelled after a confirmation; it stays in the list struck through, with who cancelled it and when, and no longer counts in the totals.
 - **Python script** for the same procedure from the command line: `--stampa bozza` (draft) or `--stampa definitiva` (final), with a register and a SHA-256 fingerprint of every final report.
 
@@ -54,7 +54,7 @@ All images are in [`docs/screenshots`](docs/screenshots).
 
 | Folder | Contents |
 | --- | --- |
-| [`shopify-app/`](shopify-app) | Shopify app embedded in the Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL with Prisma 6, ExcelJS and PDFKit for exports, nodemailer for email, Vitest (52 tests). |
+| [`shopify-app/`](shopify-app) | Shopify app embedded in the Admin: React Router 7, React 18, TypeScript, Admin GraphQL API 2026-07, PostgreSQL with Prisma 6, ExcelJS and PDFKit for exports, nodemailer for email, Vitest (60 tests). |
 | [`python-script/`](python-script) | Python 3 script with openpyxl: the same report in Excel, SMTP delivery to the manager and printing on the default printer. |
 | [`docs/screenshots/`](docs/screenshots) | Project images with made-up data. |
 
@@ -76,7 +76,7 @@ Credentials go only in the `.env` files, which git ignores.
 
 - **Installed in the first shop on December 26, 2026**, with its own server and database. The first draft matches Shopify's own reports for number of sales, net amount, VAT and total.
 - **Still to do:** enable the email to the manager, which the final print depends on, and install the app in the other shops.
-- **Tests:** 52 automated tests for the app (calculations, the final close, expenses and cancellations, API, Shopify rate limiting, exports) and 12 for the Python script. On every pull request GitHub Actions also runs the migrations and tests against a PostgreSQL database, plus the dependency audit. Verifications and the state of third-party libraries are documented in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) and [`SECURITY.md`](shopify-app/SECURITY.md), in Italian.
+- **Tests:** 60 automated tests for the app (calculations, the final close, expenses and cancellations, API, Shopify rate limiting, exports, page layout) and 12 for the Python script. On every pull request GitHub Actions also runs the migrations and tests against a PostgreSQL database, plus the dependency audit. Verifications and the state of third-party libraries are documented in [`TEST_RESULTS.md`](shopify-app/TEST_RESULTS.md) and [`SECURITY.md`](shopify-app/SECURITY.md), in Italian.
 - Known limits: EUR only, expected cash without the opening float, compare-at price taken from the current catalog rather than at the time of sale.
 
 ## Data

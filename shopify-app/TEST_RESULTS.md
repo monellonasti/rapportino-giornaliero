@@ -91,3 +91,15 @@ Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipe
 | Bozza di una giornata reale confrontata con i report Shopify: numero di vendite, imponibile, IVA, totale | PASS: coincidono |
 | Righe della cassa che portano al prezzo del negozio («Arrotondamento», «Articolo personalizzato», «Differenza prezzo») contate come articoli | CORRETTO: contano negli importi, non negli articoli |
 | Invio email, stampa definitiva, stampa su carta | DA FARE |
+
+### PDF e stampa in una pagina, 27 dicembre 2026
+
+| Verifica | Risultato |
+|---|---|
+| Typecheck, 60 test (11 file), build, Prettier, `npm audit --omit=dev` | PASS |
+| PDF: una pagina per giornata vuota, normale, molto piena (14 vendite, 30 righe) e con otto uscite, in bozza e definitiva | PASS (test unitari) |
+| PDF oltre una pagina (30 vendite): ogni vendita e ogni uscita compare una volta sola | PASS (test unitari) |
+| Stampa dalla pagina con Chrome (componente reale e CSS della build): stesse giornate, un foglio A4 orizzontale | PASS |
+| 48 giornate inventate a caso, da 0 a 24 vendite, con nomi, note e metodi di pagamento molto lunghi: nessun testo sovrapposto o fuori dai margini, nessuna vendita mancante in PDF e stampa | PASS |
+| Stampa con dispositivo che impone il foglio verticale | PASS: riepilogo sotto le vendite |
+| Stampa su carta | DA FARE |
