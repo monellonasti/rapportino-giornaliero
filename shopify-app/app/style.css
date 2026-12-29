@@ -237,6 +237,19 @@ input:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(min(18em, 100%), 1fr));
   font-size: 0.95em;
 }
+/* A schermo ha al massimo due colonne: vendite e, accanto, pagamenti e cassa in fila. */
+@container not (min-width: 74em) {
+  .report .recap {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(max(21em, 45%), 100%), 1fr)
+    );
+    grid-template-rows: auto 1fr;
+  }
+  .report .recap > :first-child {
+    grid-row: span 2;
+  }
+}
 @container (min-width: 74em) {
   .report-body {
     grid-template-columns: minmax(0, 1fr) 21.5em;
@@ -310,6 +323,12 @@ th:first-child,
 }
 .sales col:nth-child(3) {
   width: 3.2em;
+}
+/* Con meno posto si stringono i dati della vendita, non i nomi dei prodotti. */
+@container (max-width: 84em) {
+  .report .sales {
+    --info: 8.5em;
+  }
 }
 .sales tbody tr:first-child > * {
   padding-top: calc(var(--row) + var(--gap));

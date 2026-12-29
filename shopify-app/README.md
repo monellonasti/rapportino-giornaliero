@@ -1,6 +1,6 @@
 # Rapportino Giornaliero — Shopify Admin App
 
-Versione 1.2.0. App embedded React Router 7/TypeScript, Shopify App Bridge, PostgreSQL/Prisma. Lo script Python che produce lo stesso rapportino è nella cartella [`../python-script`](../python-script).
+Versione 1.2.1. App embedded React Router 7/TypeScript, Shopify App Bridge, PostgreSQL/Prisma. Lo script Python che produce lo stesso rapportino è nella cartella [`../python-script`](../python-script).
 
 **Stato: installata sul primo negozio il 26 dicembre 2026.** Invio email e stampa definitiva sono ancora da attivare. La versione 1.0.0 passa da Remix a React Router 7 con il pacchetto ufficiale `@shopify/shopify-app-react-router`; l'audit delle dipendenze di produzione è pulito (vedi `SECURITY.md`). A ogni pull request GitHub Actions esegue test, build, migrazioni e test sul database PostgreSQL.
 

@@ -104,7 +104,7 @@ Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipe
 | Stampa con dispositivo che impone il foglio verticale | PASS: riepilogo sotto le vendite |
 | Stampa su carta | DA FARE |
 
-### Rapportino in bianco e nero, 29 dicembre 2026 (versione 1.2.0)
+### Rapportino in bianco e nero, 29 dicembre 2026 (versioni 1.2.0 e 1.2.1)
 
 Via i colori, i riquadri degli indicatori, le note e i testi di spiegazione. Nessun numero del riepilogo è stato tolto.
 
@@ -116,4 +116,6 @@ Via i colori, i riquadri degli indicatori, le note e i testi di spiegazione. Nes
 | Fogli aperti e stampati con Microsoft Excel: un foglio fino a 14 vendite e 30 righe; con 42 vendite tre fogli, nessuna vendita spezzata, titoli ripetuti | PASS. Trovati e corretti qui: numeri grandi mostrati come «####», testi lunghi illeggibili, una vendita divisa tra due pagine |
 | 60 giornate inventate a caso con lo script Python: vendite tutte presenti e intere | PASS |
 | Pagina reale `app._index.tsx` in Chrome headless con React Router, App Bridge e rete simulati: email, conferma della definitiva, uscite e annullamento, stampa unica, 390 px | PASS 17/17 |
+| Pagina a otto larghezze tra 390 e 1440 px, comprese quelle dell'Admin con e senza Sidekick: riepilogo affiancato o su due colonne, nessuna voce a capo | PASS dalla 1.2.1. Nella 1.2.0 con Sidekick aperto la cassa finiva sotto le vendite e lasciava un vuoto |
+| Rapportini chiusi con la versione 1.1.0, aperti con questa: pagina, PDF ed Excel di nove giornate | PASS |
 | Stampa su carta | DA FARE |
