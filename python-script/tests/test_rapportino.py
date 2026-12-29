@@ -14,13 +14,14 @@ from pathlib import Path
 from unittest import mock
 
 import requests
+from openpyxl import load_workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import main  # noqa: E402
 import shopify_client  # noqa: E402
 from chiusura import Registry, sha256  # noqa: E402
-from report_generator import build_report  # noqa: E402
+from report_generator import build_report, generate_excel, sale_rows  # noqa: E402
 
 
 def money(amount):
@@ -73,7 +74,6 @@ class CalcoloTest(unittest.TestCase):
         self.assertEqual(report.sales[0].items, 1)
         self.assertEqual([l.adjustment for l in report.sales[0].lines], [False, True, True, True])
         self.assertEqual(report.sales[0].merchandise, Decimal('50.00'))
-        self.assertIn('1 articolo venduto', [k[3] for k in report.kpis])
         self.assertEqual([m[1] for m in report.summary if m[0] == 'Articoli venduti'], [1])
 
     def test_articolo_personalizzato_da_solo_e_l_articolo_venduto(self):
@@ -81,6 +81,72 @@ class CalcoloTest(unittest.TestCase):
                             '2026-09-26', 'Bottega Demo', 'Europe/Rome').sales[0]
         self.assertEqual(sale.items, 1)
         self.assertFalse(sale.lines[0].adjustment)
+
+
+class ExcelTest(unittest.TestCase):
+    def sheet(self, orders, status='bozza'):
+        self.report = build_report(orders, '2026-09-26', 'Bar & Co', 'Europe/Rome', status, 'cassa')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'rapportino.xlsx'
+            generate_excel(self.report, path)
+            return load_workbook(path).active
+
+    def test_ha_tutti_i_numeri_del_rapportino(self):
+        ws = self.sheet([order([line('Lampada', '30.00', compare='40.00'), line('Arrotondamento', '0.10')], '28.00'),
+                         order([line('Candela', '19.90')], '19.90', ('shopify_payments',), '#1002')])
+        rows = [[round(c.value, 3) if isinstance(c.value, float) else c.value for c in row]
+                for row in ws.iter_rows(min_row=5, min_col=5, max_col=11) if row[0].value]
+        self.assertEqual(rows, [
+            ['Lampada', 1, 40, 30, 10, .25, 30],
+            ['Arrotondamento', None, .1, .1, None, None, .1],
+            ['Totale', 1, None, None, 12.1, .302, 28],
+            ['Candela', 1, 19.9, 19.9, None, None, 19.9],
+        ])
+        recap = {row[0].value: row[1].value for row in ws.iter_rows(min_row=5, min_col=13, max_col=15)}
+        for label, value, *_ in self.report.summary:
+            self.assertAlmostEqual(recap[label], float(value), msg=label)
+        self.assertEqual([recap[label] for label in ('Contanti', 'Carta', 'Totale')], [28, 19.9, 47.9])
+
+    def test_una_giornata_normale_sta_in_un_foglio(self):
+        ws = self.sheet([order([line('Candela', '10.00')] * 3, '30.00')] * 10)
+        self.assertEqual((ws.page_setup.fitToHeight, len(ws.row_breaks), ws.oddFooter.left.text), (1, 0, None))
+
+    def test_una_vendita_non_si_spezza_tra_due_pagine(self):
+        ws = self.sheet([order([line('Candela', '10.00')] * (1 + i % 4), '30.00') for i in range(30)])
+        self.assertEqual(ws.page_setup.fitToHeight, 0)
+        self.assertIn('Bar && Co', ws.oddFooter.left.text)
+        starts = [4] + [b.id + 1 for b in ws.row_breaks.brk]
+        self.assertEqual(len(starts), 3)
+        for start, following in zip(starts, starts[1:] + [ws.max_row + 1]):
+            self.assertEqual(ws.cell(start, 1).value, 'Vendita')
+            self.assertEqual(ws.cell(start + 1, 1).value, '#1001')
+            self.assertEqual(ws.cell(following - 1, 5).value, 'Totale')
+            rows = range(1 if start == 4 else start, following)
+            self.assertLessEqual(sum(ws.row_dimensions[r].height for r in rows), 700)
+
+    def test_testi_lunghi_a_capo_e_numeri_larghi_stretti(self):
+        ws = self.sheet([order([line('Plaid in lana merino con frange ' * 5, '250000.00')], '250000.00')])
+        self.assertTrue(ws['E5'].alignment.wrap_text)
+        self.assertGreater(ws.row_dimensions[5].height, ws.row_dimensions[6].height)
+        self.assertTrue(ws['K5'].alignment.shrink_to_fit)
+
+    def test_usa_solo_il_nero_e_il_bianco(self):
+        for status, label in (('bozza', 'BOZZA'), ('definitivo', 'DEFINITIVO')):
+            ws = self.sheet([order([line('Candela', '10.00')] * 2, '20.00')], status)
+            self.assertEqual(ws['O1'].value, label)
+            colors = set()
+            for cell in (c for row in ws.iter_rows() for c in row):
+                edges = (cell.border.left, cell.border.right, cell.border.top, cell.border.bottom)
+                used = [e.color for e in edges if e and e.style] + ([cell.fill.fgColor] if cell.fill.fill_type else [])
+                colors |= {c.rgb for c in used + ([cell.font.color] if cell.value is not None else [])}
+            self.assertLessEqual(colors, {'00000000', '00FFFFFF'})
+
+    def test_vendita_di_una_riga_senza_totale_ripetuto(self):
+        single, discounted = build_report(
+            [order([line('Candela', '10.00')], '10.00'), order([line('Candela', '10.00')], '9.00')],
+            '2026-09-26', 'Bottega Demo', 'Europe/Rome').sales
+        self.assertEqual([row[0] for row in sale_rows(single)], ['Candela'])
+        self.assertEqual([row[0] for row in sale_rows(discounted)], ['Candela', 'Totale'])
 
 
 class FakeResponse:
@@ -195,6 +261,8 @@ class StampaDefinitivaTest(unittest.TestCase):
         self.assertEqual(entry['sha256'], sha256(path))
         self.assertEqual(entry['email'], 'inviata')
         self.assertEqual(self.sent, [('gestore@negozio.test', path)])
+        self.assertRegex(entry['testo'], r'Definitivo · chiuso il .* · operatore cassa\n')
+        self.assertIn('\nNumero vendite: 1\nScontrino medio: 19,90 €\n', entry['testo'])
         self.assertEqual(self.printed, [path])
         # Ristampa: stesso file, nessuna nuova email.
         self.assertEqual(self.run_cli('definitiva'), path)

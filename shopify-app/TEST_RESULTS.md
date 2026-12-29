@@ -103,3 +103,17 @@ Annullamento delle uscite, migrazione a React Router 7, aggiornamento delle dipe
 | 48 giornate inventate a caso, da 0 a 24 vendite, con nomi, note e metodi di pagamento molto lunghi: nessun testo sovrapposto o fuori dai margini, nessuna vendita mancante in PDF e stampa | PASS |
 | Stampa con dispositivo che impone il foglio verticale | PASS: riepilogo sotto le vendite |
 | Stampa su carta | DA FARE |
+
+### Rapportino in bianco e nero, 29 dicembre 2026 (versione 1.2.0)
+
+Via i colori, i riquadri degli indicatori, le note e i testi di spiegazione. Nessun numero del riepilogo è stato tolto.
+
+| Verifica | Risultato |
+|---|---|
+| Typecheck, 67 test (11 file), build, configurazione, `npm run audit:prod`; 18 test dello script Python | PASS |
+| Pagina, stampa, PDF ed Excel: stessi dati, nessun testo in più; su carta solo nero e bianco; nel CSS nessun colore, tranne errori e avvisi | PASS (test unitari). Quattro errori inseriti apposta fanno fallire i quattro test corrispondenti |
+| 48 giornate inventate a caso, da 0 a 24 vendite, con testi e importi molto lunghi, in PDF e stampa da Chrome: nessun carattere perso o in più, sovrapposto o fuori dai margini | PASS |
+| Fogli aperti e stampati con Microsoft Excel: un foglio fino a 14 vendite e 30 righe; con 42 vendite tre fogli, nessuna vendita spezzata, titoli ripetuti | PASS. Trovati e corretti qui: numeri grandi mostrati come «####», testi lunghi illeggibili, una vendita divisa tra due pagine |
+| 60 giornate inventate a caso con lo script Python: vendite tutte presenti e intere | PASS |
+| Pagina reale `app._index.tsx` in Chrome headless con React Router, App Bridge e rete simulati: email, conferma della definitiva, uscite e annullamento, stampa unica, 390 px | PASS 17/17 |
+| Stampa su carta | DA FARE |

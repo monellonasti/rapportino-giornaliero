@@ -1,682 +1,288 @@
 import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
+import { HEADS, orderRows, recapBlocks, type RecapRow } from "../paper";
 import {
   dateTimeOf,
-  euro,
-  generatedLabel,
-  plural,
   shortDate,
-  statusLabel,
-  timeOf,
+  statusDetail,
+  statusName,
   type MetricFormat,
   type Report,
-  type ReportOrder,
 } from "../report";
-import { argb, palette as P } from "./theme";
 
 type Sheet = ExcelJS.Worksheet;
 interface Look {
   font?: Partial<ExcelJS.Font>;
-  fill?: string;
   align?: Partial<ExcelJS.Alignment>;
   numFmt?: string;
-  border?: Partial<ExcelJS.Borders>;
 }
 
+const INK = { argb: "FF000000" };
 const MONEY = '#,##0.00 "€";-#,##0.00 "€"';
-const MONEY_OR_DASH = '#,##0.00 "€";-#,##0.00 "€";"–"';
+const PLAIN = "#,##0.00";
 const PERCENT = "0.0%";
-const PERCENT_OR_DASH = '0.0%;-0.0%;"–"';
-const LAST = 8; // il foglio principale usa le colonne A:H
-const WIDTHS = [42, 7, 16, 14, 14, 12, 11, 15];
-// Altezza utile, in punti, di una pagina A4 orizzontale con i margini del foglio.
-const PAGE_HEIGHT = 490;
-const HEADS = [
-  "Prodotto",
-  "Q.tà",
-  "Prezzo confronto",
-  "Prezzo vendita",
-  "Tot. confronto",
-  "Sconto €",
-  "Sconto %",
-  "Totale vendita",
-];
-const LINE_FORMATS = [
-  undefined,
-  "0",
-  MONEY,
-  MONEY,
-  MONEY,
-  MONEY_OR_DASH,
-  PERCENT_OR_DASH,
-  MONEY,
-];
-// Riquadri indicatori: tre per riga, su colonne di larghezza simile.
-const CARDS = [
-  [1, 1],
-  [2, 5],
-  [6, 8],
-];
+// Come nel PDF, solo in bianco e nero: vendite a sinistra, riepilogo a destra. In Excel ora,
+// canale e pagamento hanno la loro colonna.
+const TITLES = [HEADS[0], "Ora", "Canale", "Pagamento", ...HEADS.slice(1)];
+const WIDTHS = [7.5, 6, 7, 15, 58, 5, 9.5, 9, 9, 9, 9.5, 2, 27, 10, 10.5];
+const FORMATS = ["0", PLAIN, PLAIN, PLAIN, PERCENT, PLAIN];
+const PRODUCT = 5;
+const SALES = TITLES.length;
+const SIDE = SALES + 2;
+const LAST = WIDTHS.length;
+// Altezze in punti. Fino a ONE_PAGE la stampa si riduce a un foglio (testo di circa 6 punti),
+// oltre va su più pagine alte al massimo PAGE.
+const ROW = 15;
+const HEAD = 26;
+const ONE_PAGE = 860;
+const PAGE = 700;
 
-const color = (hex: string) => ({ argb: argb(hex) });
 const font = (f: Partial<ExcelJS.Font> = {}): Partial<ExcelJS.Font> => ({
-  name: "Aptos",
+  name: "Arial",
   size: 10,
-  color: color(P.ink),
+  color: INK,
   ...f,
 });
-const muted = { color: color(P.muted) };
-const edge = (hex: string, style: ExcelJS.BorderStyle = "thin") => ({
-  style,
-  color: color(hex),
-});
-const numFmt = (format: MetricFormat) =>
+const numFmt = (format: MetricFormat = "money") =>
   format === "money" ? MONEY : format === "percent" ? PERCENT : "0";
-const cellValue = (value: number, format: MetricFormat) =>
-  format === "money" ? value / 100 : value;
-const align = (col: number, extra: Partial<ExcelJS.Alignment> = {}) =>
-  ({
-    horizontal: col === 1 ? "left" : col === 2 ? "center" : "right",
-    indent: col === 1 ? 1 : 0,
-    vertical: "middle",
-    ...extra,
-  }) as Partial<ExcelJS.Alignment>;
+const cellValue = (value: number | null, format: MetricFormat = "money") =>
+  value !== null && format === "money" ? value / 100 : value;
+// Righe occupate da un testo a capo: Excel non adatta l'altezza da solo.
+const linesOf = (text: string, chars: number) =>
+  Math.max(1, Math.ceil(text.length / chars));
+const heightOf = (lines: number) => ROW + 12 * (lines - 1);
 
-function paint(ws: Sheet, row: number, from: number, to: number, look: Look) {
-  for (let col = from; col <= to; col++) {
-    const cell = ws.getCell(row, col);
-    if (look.font) cell.font = font(look.font);
-    if (look.fill)
-      cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: color(look.fill),
-      };
-    if (look.align) cell.alignment = look.align;
-    if (look.numFmt) cell.numFmt = look.numFmt;
-    if (look.border) cell.border = { ...cell.border, ...look.border };
-  }
-}
 function put(
   ws: Sheet,
   row: number,
-  from: number,
+  col: number,
   value: ExcelJS.CellValue,
-  look: Look = {},
-  to = from,
+  { font: f, align, numFmt: format }: Look = {},
+  to = col,
 ) {
-  if (to > from) ws.mergeCells(row, from, row, to);
-  ws.getCell(row, from).value = value;
-  paint(ws, row, from, to, { font: {}, ...look });
+  if (to > col) ws.mergeCells(row, col, row, to);
+  const cell = ws.getCell(row, col);
+  cell.value = value;
+  cell.font = font(f);
+  cell.alignment = { vertical: "middle", ...align };
+  if (format) cell.numFmt = format;
 }
-function height(ws: Sheet, row: number, value: number) {
-  ws.getRow(row).height = value;
-}
-// Stima dell'altezza per i testi a capo: Excel non adatta le righe unite.
-const wrapHeight = (text: string, charsPerLine: number, lineHeight = 13.5) =>
-  6 + lineHeight * Math.max(1, Math.ceil(text.length / charsPerLine));
-
-function section(ws: Sheet, row: number, title: string, aside = "") {
-  const rule = { bottom: edge(P.brand, "medium") };
-  put(ws, row, 1, title, {
-    font: { size: 13, bold: true },
-    align: { vertical: "bottom" },
-    border: rule,
+// Un testo poco più largo della sua colonna si stringe, uno molto più lungo va a capo.
+function putText(
+  ws: Sheet,
+  row: number,
+  col: number,
+  text: string,
+  f?: Partial<ExcelJS.Font>,
+) {
+  const chars = WIDTHS[col - 1] * 1.1;
+  const wrapText = text.length > chars * 1.3;
+  put(ws, row, col, text, {
+    font: f,
+    align: wrapText ? { wrapText } : { shrinkToFit: true },
   });
-  put(
-    ws,
-    row,
-    2,
-    aside,
-    {
-      font: { size: 9, ...muted },
-      align: { horizontal: "right", vertical: "bottom" },
-      border: rule,
-    },
-    LAST,
-  );
-  height(ws, row, 24);
-  height(ws, row + 1, 8);
-  return row + 2;
+  // In una colonna stretta le parole si spezzano e serve una riga in più.
+  const lines = linesOf(text, chars) + (chars < 10 ? 1 : 0);
+  atLeast(ws, row, heightOf(wrapText ? lines : 1));
 }
-
-function header(ws: Sheet, report: Report) {
-  const final = report.status === "definitivo";
-  put(
-    ws,
-    1,
-    1,
-    report.title,
-    {
-      font: { size: 18, bold: true, color: color(P.white) },
-      fill: P.brand,
-      align: { vertical: "middle", indent: 1 },
-    },
-    LAST - 2,
-  );
-  // Stato in alto a destra: bozza in ambra, definitivo in chiaro sul verde.
-  put(
-    ws,
-    1,
-    LAST - 1,
-    final ? "DEFINITIVO" : "BOZZA",
-    {
-      font: {
-        size: 12,
-        bold: true,
-        color: color(final ? P.onBrand : P.warnLine),
-      },
-      fill: P.brand,
-      align: { horizontal: "right", vertical: "middle", indent: 1 },
-    },
-    LAST,
-  );
-  height(ws, 1, 36);
-  put(
-    ws,
-    2,
-    1,
-    {
-      richText: [
-        {
-          text: report.shopName,
-          font: font({ size: 10.5, bold: true, color: color(P.white) }),
-        },
-        {
-          text: `   ·   Fuso orario ${report.timezone}   ·   Tutte le sedi   ·   Valori in ${report.currency}   ·   Generato il ${generatedLabel(report)}   ·   ${statusLabel(report)}${report.closedBy ? ` (operatore ${report.closedBy})` : ""}`,
-          font: font({ size: 9, color: color(P.onBrand) }),
-        },
-      ],
-    },
-    { fill: P.brand, align: { vertical: "top", indent: 1 } },
-    LAST,
-  );
-  height(ws, 2, 22);
-  height(ws, 3, 12);
-  return 4;
-}
-
-function kpis(ws: Sheet, report: Report, top: number) {
-  report.kpis.forEach((k, i) => {
-    const [from, to] = CARDS[i % CARDS.length];
-    const row = top + Math.floor(i / CARDS.length) * 4;
-    const fill = k.highlight ? P.accentSoft : P.soft;
-    const box = { vertical: "middle", indent: 1 } as const;
-    put(
-      ws,
-      row,
-      from,
-      k.label,
-      {
-        font: { size: 9, bold: true, ...muted },
-        fill,
-        align: { ...box, vertical: "bottom" },
-      },
-      to,
-    );
-    put(
-      ws,
-      row + 1,
-      from,
-      cellValue(k.value, k.format),
-      {
-        font: {
-          size: 18,
-          bold: true,
-          color: color(k.highlight ? P.accent : P.ink),
-        },
-        fill,
-        numFmt: numFmt(k.format),
-        align: { ...box, horizontal: "left" },
-      },
-      to,
-    );
-    put(
-      ws,
-      row + 2,
-      from,
-      k.hint,
-      { font: { size: 9, ...muted }, fill, align: { ...box, vertical: "top" } },
-      to,
-    );
-    // Bordi bianchi spessi tra i riquadri per staccarli come schede.
-    for (let r = row; r <= row + 2; r++) {
-      if (from > 1)
-        paint(ws, r, from, from, { border: { left: edge(P.white, "thick") } });
-      if (to < LAST)
-        paint(ws, r, to, to, { border: { right: edge(P.white, "thick") } });
-    }
-    height(ws, row, 19);
-    height(ws, row + 1, 28);
-    height(ws, row + 2, 19);
-    height(ws, row + 3, 8);
-  });
-  return top + Math.ceil(report.kpis.length / CARDS.length) * 4 + 1;
-}
-
-function order(ws: Sheet, o: ReportOrder, top: number) {
-  let r = top;
-  const band: Look = { fill: P.accentSoft, align: { vertical: "middle" } };
-  put(
-    ws,
-    r,
-    1,
-    {
-      richText: [
-        { text: o.name, font: font({ size: 11, bold: true }) },
-        {
-          text: `    ${o.time}   ·   ${o.channel}   ·   ${o.payment}`,
-          font: font({ color: color(P.ink2) }),
-        },
-      ],
-    },
-    { ...band, align: { vertical: "middle", indent: 1 } },
-  );
-  put(
-    ws,
-    r,
-    2,
-    "Totale ordine",
-    {
-      ...band,
-      font: { size: 9, ...muted },
-      align: { horizontal: "right", vertical: "middle" },
-    },
-    LAST - 1,
-  );
-  put(ws, r, LAST, o.total / 100, {
-    ...band,
-    font: { size: 11, bold: true },
-    numFmt: MONEY,
-  });
-  height(ws, r++, 24);
-  HEADS.forEach((label, i) =>
-    put(ws, r, i + 1, label, {
-      font: { size: 8.5, bold: true, ...muted },
-      align: align(i + 1, { wrapText: true, vertical: "bottom" }),
-      border: { bottom: edge(P.lineStrong) },
-    }),
-  );
-  height(ws, r++, 24);
-  for (const l of o.lines) {
-    const values = [
-      l.name,
-      l.adjustment ? "–" : l.qty,
-      l.compare / 100,
-      l.sold / 100,
-      (l.compare * l.qty) / 100,
-      l.discount / 100,
-      l.discountPercent,
-      l.total / 100,
-    ];
-    values.forEach((value, i) =>
-      put(ws, r, i + 1, value, {
-        font: { bold: i === LAST - 1 },
-        numFmt: LINE_FORMATS[i],
-        align: align(i + 1, { vertical: "top", wrapText: i === 0 }),
-        border: { bottom: edge(P.line) },
-      }),
-    );
-    height(ws, r++, wrapHeight(l.name, 46));
-  }
-  if (o.lines.length > 1 || o.orderDiscount) {
-    const label: ExcelJS.RichText[] = [
-      { text: "Totale merce", font: font({ bold: true }) },
-    ];
-    if (o.orderDiscount)
-      label.push({
-        text: `   incl. sconto ordine ${euro(o.orderDiscount)}`,
-        font: font({ size: 8.5, ...muted }),
-      });
-    const values = [
-      { richText: label },
-      o.items,
-      null,
-      null,
-      o.compareTotal / 100,
-      o.discount / 100,
-      o.discountPercent,
-      o.merchandise / 100,
-    ];
-    values.forEach((value, i) =>
-      put(ws, r, i + 1, value, {
-        font: { bold: true },
-        fill: P.soft,
-        numFmt: LINE_FORMATS[i],
-        align: align(i + 1),
-        border: { top: edge(P.lineStrong) },
-      }),
-    );
-    height(ws, r++, 20);
-  }
-  // Voci che riconciliano la merce con il totale dell'ordine.
-  const extra: [string, number][] = [];
-  if (o.shipping) extra.push(["Spedizione", o.shipping]);
-  if (o.other) extra.push(["Altre voci dell'ordine", o.other]);
-  for (const [label, value] of extra) {
-    const look: Look = {
-      font: { color: color(P.ink2) },
-      border: { bottom: edge(P.line) },
-    };
-    put(
-      ws,
-      r,
-      1,
-      label,
-      { ...look, align: { indent: 1, vertical: "middle" } },
-      LAST - 1,
-    );
-    put(ws, r, LAST, value / 100, {
-      ...look,
-      font: { bold: true },
-      numFmt: MONEY,
-      align: { vertical: "middle" },
-    });
-    height(ws, r++, 18);
-  }
-  height(ws, r, 12);
-  return r + 1;
-}
-
-function panelTitle(
+// I numeri troppo larghi si stringono, invece di diventare «####».
+const NUMBER = { horizontal: "right", shrinkToFit: true } as const;
+function rule(
   ws: Sheet,
   row: number,
   from: number,
   to: number,
-  title: string,
+  style: ExcelJS.BorderStyle,
+  side: "top" | "bottom" = "bottom",
 ) {
-  put(
-    ws,
-    row,
-    from,
-    title,
-    {
-      font: { size: 11, bold: true },
-      fill: P.soft,
-      align: { vertical: "middle", indent: 1 },
-    },
-    to,
-  );
+  for (let col = from; col <= to; col++)
+    ws.getCell(row, col).border = { [side]: { style, color: INK } };
+}
+// Vendite e riepilogo stanno sulle stesse righe: vale l'altezza maggiore.
+function atLeast(ws: Sheet, row: number, height: number) {
+  ws.getRow(row).height = Math.max(ws.getRow(row).height ?? 0, height);
+}
+function heightBetween(ws: Sheet, from: number, to: number) {
+  let height = 0;
+  for (let r = from; r < to; r++) height += ws.getRow(r).height ?? ROW;
+  return height;
 }
 
-function recap(ws: Sheet, report: Report, top: number) {
-  const rule = { bottom: edge(P.line) };
-  // Colonna sinistra: voci di vendita nell'ordine del rapportino originale.
-  panelTitle(ws, top, 1, 3, "Vendite");
-  const sales = report.summary.filter((m) => m.group === "vendite");
-  sales.forEach((m, i) => {
-    const look: Look = {
-      font: { bold: m.strong, color: color(m.strong ? P.ink : P.ink2) },
-      border: rule,
-    };
-    put(ws, top + 1 + i, 1, m.label, {
-      ...look,
-      align: { vertical: "middle", indent: 1 },
-    });
-    put(
-      ws,
-      top + 1 + i,
-      2,
-      cellValue(m.value, m.format),
-      {
-        ...look,
-        numFmt: numFmt(m.format),
-        align: { horizontal: "right", vertical: "middle" },
-      },
-      3,
-    );
+function header(ws: Sheet, report: Report) {
+  put(ws, 1, 1, report.title, { font: { size: 18, bold: true } });
+  // Bozza solo contornata, definitivo pieno: si distinguono anche in bianco e nero.
+  const final = report.status === "definitivo";
+  put(ws, 1, LAST, statusName(report).toUpperCase(), {
+    font: {
+      size: 9,
+      bold: true,
+      ...(final && { color: { argb: "FFFFFFFF" } }),
+    },
+    align: { horizontal: "center" },
   });
-  // Colonna destra: pagamenti e cassa contanti.
+  const status = ws.getCell(1, LAST);
+  const edge = { style: "medium" as const, color: INK };
+  status.border = { top: edge, right: edge, bottom: edge, left: edge };
+  if (final) status.fill = { type: "pattern", pattern: "solid", fgColor: INK };
+  put(ws, 2, 1, report.shopName, { font: { size: 11, bold: true } });
+  const when = { font: { size: 9 }, align: { horizontal: "right" } as const };
+  put(ws, 2, SIDE, statusDetail(report), when, LAST);
+  rule(ws, 2, 1, LAST, "medium");
+  if (report.alert) put(ws, 3, 1, report.alert, { font: { bold: true } });
+  [26, 20, report.alert ? 22 : 6].forEach((h, i) => atLeast(ws, i + 1, h));
+  return 4;
+}
+
+// Titoli di una tabella; dalla colonna `right` in poi stanno sopra dei numeri.
+function heads(
+  ws: Sheet,
+  r: number,
+  from: number,
+  titles: string[],
+  right: number,
+) {
+  titles.forEach((title, i) =>
+    put(ws, r, from + i, title.replace(/^Prezzo /, "Prezzo\n"), {
+      font: { size: 9, bold: true },
+      align: {
+        horizontal: from + i >= right ? "right" : "left",
+        vertical: "bottom",
+        wrapText: title.startsWith("Prezzo"),
+      },
+    }),
+  );
+  rule(ws, r, from, from + titles.length - 1, "thin");
+}
+
+// Scrive le vendite e ne restituisce le altezze. `starts`: quelle che cominciano una pagina,
+// dove si ripetono i titoli delle colonne.
+function sales(
+  ws: Sheet,
+  report: Report,
+  top: number,
+  starts: ReadonlySet<number>,
+) {
   let r = top;
-  panelTitle(ws, r++, 5, 8, "Pagamenti del giorno");
-  const heads = {
-    font: { size: 8.5, bold: true, ...muted },
-    border: { bottom: edge(P.lineStrong) },
+  const titles = () => {
+    heads(ws, r, 1, TITLES, PRODUCT + 1);
+    atLeast(ws, r++, HEAD);
   };
-  put(
-    ws,
-    r,
-    5,
-    "Metodo",
-    { ...heads, align: { indent: 1, vertical: "middle" } },
-    6,
-  );
-  put(ws, r, 7, "Incassi", {
-    ...heads,
-    align: { horizontal: "right", vertical: "middle" },
-  });
-  put(ws, r++, 8, "Rimborsi", {
-    ...heads,
-    align: { horizontal: "right", vertical: "middle" },
-  });
-  if (!report.payments.length)
-    put(
-      ws,
-      r++,
-      5,
-      "Nessun movimento nel giorno",
-      { font: { italic: true, ...muted }, align: { indent: 1 }, border: rule },
-      8,
+  titles();
+  const heights = report.orders.map((o, i) => {
+    if (starts.has(i)) {
+      ws.getRow(r - 1).addPageBreak();
+      titles();
+    }
+    const first = r;
+    putText(ws, r, 1, o.name, { bold: true });
+    [o.time, o.channel, o.payment].forEach((text, n) =>
+      putText(ws, r, 2 + n, text),
     );
-  for (const p of report.payments) {
-    const method: ExcelJS.RichText[] = [{ text: p.label, font: font() }];
-    if (p.label.toLowerCase() !== p.gateway)
-      method.push({
-        text: `   ${p.gateway}`,
-        font: font({ size: 8.5, ...muted }),
+    const rows = orderRows(o);
+    for (const row of rows) {
+      const bold = !!row.total;
+      putText(ws, r, PRODUCT, row.label, { bold });
+      row.values.forEach((value, n) => {
+        const format = n === 0 ? "number" : n === 4 ? "percent" : "money";
+        put(ws, r, PRODUCT + 1 + n, cellValue(value, format), {
+          // In evidenza il totale della vendita, non quello di ogni articolo.
+          font: { bold: bold || (rows.length === 1 && n === 5) },
+          align: NUMBER,
+          numFmt: FORMATS[n],
+        });
       });
-    put(
-      ws,
-      r,
-      5,
-      { richText: method },
-      { border: rule, align: { indent: 1, vertical: "middle" } },
-      6,
-    );
-    put(ws, r, 7, p.receipts / 100, {
-      numFmt: MONEY,
-      border: rule,
-      align: { vertical: "middle" },
-    });
-    put(ws, r++, 8, p.refunds / 100, {
-      numFmt: MONEY_OR_DASH,
-      border: rule,
-      align: { vertical: "middle" },
-    });
-  }
-  const totals: Look = {
-    font: { bold: true },
-    border: { top: edge(P.lineStrong) },
-    align: { vertical: "middle" },
-  };
-  put(
-    ws,
-    r,
-    5,
-    "Totale",
-    { ...totals, align: { indent: 1, vertical: "middle" } },
-    6,
-  );
-  put(ws, r, 7, report.receiptsTotal / 100, { ...totals, numFmt: MONEY });
-  put(ws, r++, 8, report.refundsTotal / 100, {
-    ...totals,
-    numFmt: MONEY_OR_DASH,
+      r++;
+    }
+    rule(ws, r - 1, 1, SALES, "hair");
+    return heightBetween(ws, first, r);
   });
-  r++;
-  panelTitle(ws, r++, 5, 8, "Cassa contanti");
-  const cash: [string, number][] = [
-    ["Contanti incassati", report.cashReceipts],
-    ["Rimborsi contanti", -report.cashRefunds],
-    ["Uscite di cassa", -report.expensesTotal],
-  ];
-  for (const [label, value] of cash) {
-    put(
-      ws,
-      r,
-      5,
-      label,
-      {
-        font: { color: color(P.ink2) },
-        border: rule,
-        align: { indent: 1, vertical: "middle" },
-      },
-      7,
-    );
-    put(ws, r++, 8, value / 100, {
-      numFmt: MONEY,
-      border: rule,
-      align: { vertical: "middle" },
-    });
-  }
-  const expected: Look = {
-    font: { bold: true, size: 11, color: color(P.accent) },
-    fill: P.accentSoft,
-    border: { top: edge(P.brand, "medium") },
-    align: { vertical: "middle" },
-  };
-  put(
-    ws,
-    r,
-    5,
-    "Contanti attesi",
-    { ...expected, align: { indent: 1, vertical: "middle" } },
-    7,
-  );
-  put(ws, r++, 8, report.cashExpected / 100, {
-    ...expected,
-    font: { bold: true, size: 12, color: color(P.accent) },
-    numFmt: MONEY,
-  });
-  put(
-    ws,
-    r++,
-    5,
-    "Senza fondo cassa iniziale, versamenti e trasferimenti.",
-    {
-      font: { size: 8.5, italic: true, ...muted },
-      align: { indent: 1, vertical: "middle", wrapText: true },
-    },
-    8,
-  );
-  const end = Math.max(top + sales.length + 1, r);
-  for (let row = top; row < end; row++) height(ws, row, 19);
-  height(ws, end, 12);
-  return end + 1;
+  if (!heights.length) put(ws, r, 1, "Nessuna vendita");
+  return heights;
 }
 
-function expensesTable(ws: Sheet, report: Report, top: number) {
-  const cancelled = report.expenses.filter((e) => e.cancelledAt).length;
-  let r = section(
-    ws,
-    top,
-    "Uscite di cassa",
-    `${plural(report.expenses.length - cancelled, "uscita", "uscite")}  ·  ${euro(report.expensesTotal)}${cancelled ? `  ·  ${plural(cancelled, "annullata", "annullate")}` : ""}`,
-  );
-  const heads = {
-    font: { size: 8.5, bold: true, ...muted },
-    border: { bottom: edge(P.lineStrong) },
-  };
-  put(ws, r, 1, "Causale e note", {
-    ...heads,
-    align: { indent: 1, vertical: "middle" },
-  });
-  put(ws, r, 2, "Ora", {
-    ...heads,
-    align: { horizontal: "center", vertical: "middle" },
-  });
+function recapRow(ws: Sheet, r: number, row: RecapRow) {
+  const { label, values, format, look } = row;
+  const key = look === "key";
+  const expense = look === "expense" || look === "cancelled";
+  const font = { bold: key || look === "strong", size: expense ? 9 : 10 };
+  // Un solo valore usa due colonne, tranne nelle uscite: lì servono alla causale.
   put(
     ws,
     r,
-    3,
-    "Operatore ID",
-    { ...heads, align: { vertical: "middle" } },
-    LAST - 1,
+    SIDE,
+    label,
+    {
+      font,
+      align: { horizontal: "left", wrapText: true, indent: expense ? 1 : 0 },
+    },
+    expense ? LAST - 1 : SIDE,
   );
-  put(ws, r, LAST, "Importo", {
-    ...heads,
-    align: { horizontal: "right", vertical: "middle" },
-  });
-  height(ws, r++, 20);
-  const rule = { bottom: edge(P.line) };
-  for (const e of report.expenses) {
-    // Uscite annullate: in grigio, con chi e quando, fuori dal totale.
-    const off = !!e.cancelledAt;
-    const cancelNote = off
-      ? `annullata il ${dateTimeOf(e.cancelledAt!, report.timezone)} da operatore ${e.cancelledBy}`
-      : "";
-    const text: ExcelJS.RichText[] = [
+  values.forEach((value, i) =>
+    put(
+      ws,
+      r,
+      expense ? LAST : SIDE + 1 + i,
+      cellValue(value, format),
       {
-        text: off ? `${e.reason} (annullata)` : e.reason,
-        font: font({ bold: true, ...(off ? muted : {}) }),
+        font: {
+          ...font,
+          ...(key && { size: 12 }),
+          strike: look === "cancelled",
+        },
+        align: NUMBER,
+        numFmt: numFmt(format),
       },
-    ];
-    if (e.note)
-      text.push({
-        text: `  —  ${e.note}`,
-        font: font(off ? muted : { color: color(P.ink2) }),
-      });
-    if (off)
-      text.push({
-        text: `  —  ${cancelNote}`,
-        font: font({ color: color(P.warn) }),
-      });
-    put(
-      ws,
-      r,
-      1,
-      { richText: text },
-      { border: rule, align: { indent: 1, vertical: "top", wrapText: true } },
-    );
-    put(ws, r, 2, timeOf(e.createdAt, report.timezone), {
-      border: rule,
-      align: { horizontal: "center", vertical: "top" },
-    });
-    put(
-      ws,
-      r,
-      3,
-      e.operatorId,
-      { font: { ...muted }, border: rule, align: { vertical: "top" } },
-      LAST - 1,
-    );
-    put(ws, r, LAST, e.amountCents / 100, {
-      numFmt: MONEY,
-      border: rule,
-      align: { vertical: "top" },
-      ...(off && { font: { strike: true, ...muted } }),
-    });
-    height(
-      ws,
-      r++,
-      wrapHeight(`${e.reason}  —  ${e.note}  —  ${cancelNote}`, 46),
-    );
-  }
-  const totals: Look = {
-    font: { bold: true },
-    fill: P.soft,
-    border: { top: edge(P.lineStrong) },
-    align: { vertical: "middle" },
-  };
-  put(
-    ws,
-    r,
-    1,
-    "Totale uscite",
-    { ...totals, align: { indent: 1, vertical: "middle" } },
-    LAST - 1,
+      values.length > 1 ? undefined : LAST,
+    ),
   );
-  put(ws, r, LAST, report.expensesTotal / 100, { ...totals, numFmt: MONEY });
-  height(ws, r++, 20);
-  height(ws, r, 12);
-  return r + 1;
+  atLeast(ws, r, heightOf(linesOf(label, expense ? 38 : 28)) + (key ? 1 : 0));
+}
+function recap(ws: Sheet, report: Report, top: number) {
+  let r = top;
+  recapBlocks(report).forEach(({ title, heads: columns, rows }, i) => {
+    if (i) r++;
+    heads(ws, r, SIDE, [title, columns[0] ?? "", columns[1] ?? ""], SIDE + 1);
+    ws.getCell(r, SIDE).font = font({ size: 11, bold: true });
+    atLeast(ws, r++, ROW);
+    for (const row of rows) recapRow(ws, r++, row);
+  });
+}
+
+// Riempie il foglio e ne restituisce le altezze: tutto, fino alle vendite e ogni vendita.
+function fill(
+  ws: Sheet,
+  report: Report,
+  starts: ReadonlySet<number> = new Set(),
+) {
+  ws.columns = WIDTHS.map((width) => ({ width }));
+  const top = header(ws, report);
+  recap(ws, report, top);
+  const orders = sales(ws, report, top, starts);
+  return {
+    all: heightBetween(ws, 1, ws.rowCount + 1),
+    before: heightBetween(ws, 1, top + 1),
+    orders,
+  };
+}
+
+// Le vendite che cominciano una pagina nuova, perché nessuna si spezzi tra due.
+function pageStarts({ before, orders }: ReturnType<typeof fill>) {
+  const starts = new Set<number>();
+  let used = before;
+  orders.forEach((height, i) => {
+    if (i && used + height > PAGE) {
+      starts.add(i);
+      used = HEAD;
+    }
+    used += height;
+  });
+  return starts;
 }
 
 function rapportino(book: ExcelJS.Workbook, report: Report) {
-  const footer = `Rapportino del ${shortDate(report.date)} · ${report.shopName} · ${
-    report.status === "definitivo"
-      ? statusLabel(report)
-      : "Bozza, non valida come chiusura"
-  }`;
+  // Una prova a parte dice quanto è alto il foglio e dove cominciano le pagine.
+  const trial = fill(new ExcelJS.Workbook().addWorksheet("Prova"), report);
+  const single = trial.all <= ONE_PAGE;
   const ws = book.addWorksheet("Rapportino", {
     views: [{ showGridLines: false }],
     pageSetup: {
@@ -684,93 +290,24 @@ function rapportino(book: ExcelJS.Workbook, report: Report) {
       orientation: "landscape",
       fitToPage: true,
       fitToWidth: 1,
-      fitToHeight: 0,
-      horizontalCentered: true,
+      fitToHeight: single ? 1 : 0,
       margins: {
-        left: 0.4,
-        right: 0.4,
-        // Margine alto più ampio: lascia spazio alla scritta "BOZZA" nell'intestazione di pagina.
-        top: 0.7,
-        bottom: 0.6,
-        header: 0.25,
-        footer: 0.3,
+        left: 0.35,
+        right: 0.35,
+        top: 0.4,
+        bottom: 0.5,
+        header: 0.2,
+        footer: 0.25,
       },
     },
-    headerFooter: {
-      // "&" è un codice di formato nell'intestazione Excel: va raddoppiato.
-      oddFooter: `&L&8${footer.replace(/&/g, "&&")}&R&8Pagina &P di &N`,
-      // Sulla carta la bozza porta "BOZZA" in alto su ogni pagina.
-      oddHeader:
-        report.status === "definitivo"
-          ? undefined
-          : `&C&"Aptos,Bold"&18&K${P.warn.slice(1)}BOZZA`,
-    },
   });
-  ws.columns = WIDTHS.map((width) => ({ width }));
-  let r = kpis(ws, report, header(ws, report));
-  // Prime righe dei blocchi da non spezzare in stampa.
-  const blocks = [1, r];
-  const items = report.orders.reduce((n, o) => n + o.items, 0);
-  r = section(
-    ws,
-    r,
-    "Dettaglio vendite",
-    `${plural(report.orders.length, "vendita", "vendite")}  ·  ${plural(items, "articolo", "articoli")}`,
-  );
-  if (!report.orders.length) {
-    put(
-      ws,
-      r,
-      1,
-      "Nessuna vendita nella data scelta.",
-      {
-        font: { italic: true, ...muted },
-        align: { horizontal: "center", vertical: "middle" },
-      },
-      LAST,
-    );
-    height(ws, r, 28);
-    r += 2;
-  }
-  report.orders.forEach((o, i) => {
-    if (i) blocks.push(r);
-    r = order(ws, o, r);
-  });
-  blocks.push(r);
-  r = recap(ws, report, section(ws, r, "Riepilogo giornaliero"));
-  if (report.expenses.length) {
-    blocks.push(r);
-    r = expensesTable(ws, report, r);
-  }
-  put(
-    ws,
-    r,
-    1,
-    "Generato automaticamente dall'app Rapportino Giornaliero · Dettagli nei fogli «Uscite» e «Pagamenti» · Limiti del report nel foglio «Note».",
-    {
-      font: { size: 8.5, italic: true, ...muted },
-      align: { horizontal: "center", vertical: "middle" },
-    },
-    LAST,
-  );
-  height(ws, r, 18);
-  ws.pageSetup.printArea = `A1:H${r}`;
-  pageBreaks(ws, blocks, r + 1);
-}
-
-// Interruzioni manuali prima dei blocchi che non entrano nella pagina corrente.
-function pageBreaks(ws: Sheet, starts: number[], end: number) {
-  let used = 0;
-  starts.forEach((start, i) => {
-    let block = 0;
-    for (let row = start; row < (starts[i + 1] ?? end); row++)
-      block += ws.getRow(row).height ?? 15;
-    if (used > 0 && used + block > PAGE_HEIGHT) {
-      ws.getRow(start - 1).addPageBreak();
-      used = 0;
-    }
-    used = (used + block) % PAGE_HEIGHT;
-  });
+  fill(ws, report, single ? undefined : pageStarts(trial));
+  ws.pageSetup.printArea = `A1:${ws.getColumn(LAST).letter}${ws.rowCount}`;
+  // Data, stato e numero di pagina servono solo se i fogli sono più di uno. "&" è un codice
+  // di formato nel piè di pagina Excel: va raddoppiato.
+  if (single) return;
+  const footer = `Rapportino del ${shortDate(report.date)} · ${report.shopName} · ${statusName(report)}`;
+  ws.headerFooter.oddFooter = `&L&8${footer.replace(/&/g, "&&")}&R&8Pagina &P di &N`;
 }
 
 function dataSheet(
@@ -778,8 +315,9 @@ function dataSheet(
   name: string,
   columns: { header: string; key: string; width: number; numFmt?: string }[],
   rows: Record<string, ExcelJS.CellValue>[],
-  total?: Record<string, ExcelJS.CellValue>,
+  total: Record<string, ExcelJS.CellValue>,
 ) {
+  if (!rows.length) return;
   const ws = book.addWorksheet(name, {
     views: [{ state: "frozen", ySplit: 1, showGridLines: false }],
     pageSetup: {
@@ -795,36 +333,30 @@ function dataSheet(
     key,
     width,
   }));
-  rows.forEach((row) => ws.addRow(row));
-  if (total && rows.length) ws.addRow(total);
-  columns.forEach((c, i) => {
-    if (c.numFmt) ws.getColumn(i + 1).numFmt = c.numFmt;
-  });
-  paint(ws, 1, 1, columns.length, {
-    font: { bold: true, color: color(P.white) },
-    fill: P.brand,
-    align: { vertical: "middle", indent: 1 },
-  });
-  height(ws, 1, 24);
-  for (let r = 2; r <= ws.rowCount; r++) {
-    paint(ws, r, 1, columns.length, {
-      font: {},
-      border: { bottom: edge(P.line) },
-      align: { vertical: "top", wrapText: true },
+  [...rows, total].forEach((row) => ws.addRow(row));
+  for (let r = 1; r <= ws.rowCount; r++) {
+    // Uscite annullate: barrate, fuori dal totale.
+    const strike = !!rows[r - 2]?.cancelledAt;
+    const lines = columns.map(({ width, numFmt: format }, i) => {
+      const cell = ws.getCell(r, i + 1);
+      cell.font = font({
+        bold: r === 1 || r === ws.rowCount,
+        strike: strike && !!format,
+      });
+      cell.alignment = {
+        vertical: "top",
+        wrapText: true,
+        ...(format
+          ? { horizontal: "right" }
+          : { horizontal: "left", indent: 1 }),
+      };
+      if (format && r > 1) cell.numFmt = format;
+      return typeof cell.value === "string" ? linesOf(cell.value, width) : 1;
     });
-    const lines = columns.map((c, i) => {
-      const value = ws.getCell(r, i + 1).value;
-      return typeof value === "string" ? Math.ceil(value.length / c.width) : 1;
-    });
-    height(ws, r, 6 + 13.5 * Math.max(1, ...lines));
+    atLeast(ws, r, 5 + 13 * Math.max(...lines));
   }
-  if (total && rows.length)
-    paint(ws, ws.rowCount, 1, columns.length, {
-      font: { bold: true },
-      fill: P.soft,
-      border: { top: edge(P.lineStrong) },
-    });
-  return ws;
+  rule(ws, 1, 1, columns.length, "thin");
+  rule(ws, ws.rowCount, 1, columns.length, "thin", "top");
 }
 
 export async function excel(report: Report) {
@@ -855,10 +387,7 @@ export async function excel(report: Report) {
         : "",
       cancelledBy: e.cancelledBy ?? "",
     })),
-    {
-      createdAt: "Totale (escluse annullate)",
-      amount: report.expensesTotal / 100,
-    },
+    { createdAt: "Totale", amount: report.expensesTotal / 100 },
   );
   dataSheet(
     book,
@@ -883,12 +412,6 @@ export async function excel(report: Report) {
       refunds: report.refundsTotal / 100,
       net: (report.receiptsTotal - report.refundsTotal) / 100,
     },
-  );
-  dataSheet(
-    book,
-    "Note",
-    [{ header: "Note di lettura", key: "text", width: 120 }],
-    report.warnings.map((text) => ({ text })),
   );
   // Definitivo: fogli protetti con password casuale non salvata, quindi non modificabili.
   if (report.status === "definitivo") {

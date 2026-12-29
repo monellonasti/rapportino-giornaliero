@@ -159,22 +159,15 @@ describe("rapportino", () => {
       true,
       false,
     ]);
-    expect(r.kpis.find((k) => k.label === "Numero vendite")?.hint).toBe(
-      "2 articoli venduti",
-    );
     expect(r.summary.find((m) => m.label === "Articoli venduti")?.value).toBe(
       2,
     );
     expect(r.orders[0].merchandise).toBe(9000);
     expect(r.kpis[0].value).toBe(9000);
-    const note = (sales: Order[]) =>
-      report(sales).warnings.some((w) => w.includes("prezzo del negozio"));
-    expect(note([adjusted])).toBe(true);
     // Senza altre righe non c'è un prezzo da aggiustare: è l'articolo venduto.
     const alone = sale("15.00", line("Articolo personalizzato", "15.00"));
     expect(report([alone]).orders[0].items).toBe(1);
     expect(report([alone]).orders[0].lines[0].adjustment).toBeUndefined();
-    expect(note([alone, order()])).toBe(false);
   });
   it("include rimborsi su vecchi ordini, esclude tentativi falliti e duplicati", () => {
     const o = order([
