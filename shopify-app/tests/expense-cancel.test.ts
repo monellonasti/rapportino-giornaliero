@@ -145,14 +145,19 @@ it("Excel e PDF mostrano l'annullamento e tengono l'uscita fuori dal totale", as
   );
   expect(sheet.getCell("F3").value).toBe("27/09/2026 12:05");
   expect(sheet.getCell("G3").value).toBe("8");
-  expect(sheet.getCell("A4").value).toBe("Totale (escluse annullate)");
+  // L'importo annullato è barrato e non conta nel totale.
+  const amounts = ["E2", "E3", "E4"].map((at) => sheet.getCell(at));
+  expect(amounts.map(({ font }) => !!font.strike)).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  expect(sheet.getCell("A4").value).toBe("Totale");
   expect(sheet.getCell("E4").value).toBe(7.5);
   const main = JSON.stringify(
     book.getWorksheet("Rapportino")!.getSheetValues(),
   );
   expect(main).toContain("Cancelleria (annullata)");
-  expect(main).toContain("1 uscita");
-  expect(main).toContain("1 annullata");
   const bytes = await pdf(report());
   expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
 });

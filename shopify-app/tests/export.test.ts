@@ -25,10 +25,10 @@ it("segna bozza e definitivo e protegge solo i file definitivi", async () => {
       .sheetProtection?.sheet;
   const draftBook = await load(await excel(draft));
   const finalBook = await load(await excel(final));
-  expect(draftBook.getWorksheet("Rapportino")!.getCell("G1").value).toBe(
+  expect(draftBook.getWorksheet("Rapportino")!.getCell("O1").value).toBe(
     "BOZZA",
   );
-  expect(finalBook.getWorksheet("Rapportino")!.getCell("G1").value).toBe(
+  expect(finalBook.getWorksheet("Rapportino")!.getCell("O1").value).toBe(
     "DEFINITIVO",
   );
   expect(draftBook.worksheets.some(locked)).toBe(false);
@@ -37,7 +37,7 @@ it("segna bozza e definitivo e protegge solo i file definitivi", async () => {
   expect((await pdf(final)).toString("latin1")).toContain("/Encrypt");
   expect(emailSubject(final)).toContain("DEFINITIVO");
   expect(emailText(final)).toContain(
-    "Definitivo · chiuso il 27/09/2026 alle 22:15 (operatore 42)",
+    "Definitivo · chiuso il 27/09/2026 alle 22:15 · operatore 42",
   );
 });
 it("crea Excel e PDF validi includendo le uscite senza interpretare formule nelle note", async () => {
@@ -63,7 +63,11 @@ it("crea Excel e PDF validi includendo le uscite senza interpretare formule nell
   const xlsx = await excel(report);
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(xlsx as never);
-  expect(book.worksheets).toHaveLength(4);
+  // Senza pagamenti non c'è un foglio vuoto.
+  expect(book.worksheets.map((ws) => ws.name)).toEqual([
+    "Rapportino",
+    "Uscite",
+  ]);
   expect(book.getWorksheet("Uscite")!.getCell("E2").value).toBe(35);
   expect(book.getWorksheet("Uscite")!.getCell("C2").type).toBe(
     ExcelJS.ValueType.String,
@@ -72,7 +76,7 @@ it("crea Excel e PDF validi includendo le uscite senza interpretare formule nell
   expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
   expect(bytes.toString("latin1")).toContain("%%EOF");
 });
-it("in Excel le righe che portano al prezzo del negozio hanno un trattino al posto della quantità", async () => {
+it("in Excel le righe che portano al prezzo del negozio non hanno quantità", async () => {
   const money = (amount: string) => ({
     shopMoney: { amount, currencyCode: "EUR" },
   });
@@ -116,16 +120,16 @@ it("in Excel le righe che portano al prezzo del negozio hanno un trattino al pos
   });
   const book = new ExcelJS.Workbook();
   await book.xlsx.load((await excel(report)) as never);
-  const rows: [string, unknown][] = [];
+  const quantity: Record<string, unknown> = {};
   book
     .getWorksheet("Rapportino")!
-    .eachRow((row) => rows.push([row.getCell(1).text, row.getCell(2).value]));
-  const quantity = (label: string) =>
-    rows.find(([text]) => text.startsWith(label))?.[1];
-  expect(quantity("Lampada")).toBe(1);
-  expect(quantity("Articolo personalizzato")).toBe("–");
-  expect(quantity("Arrotondamento")).toBe("–");
-  expect(quantity("Totale merce")).toBe(1);
+    .eachRow((row) => (quantity[row.getCell(5).text] = row.getCell(6).value));
+  expect(quantity).toMatchObject({
+    Lampada: 1,
+    "Articolo personalizzato": null,
+    Arrotondamento: null,
+    Totale: 1,
+  });
   expect((await pdf(report)).subarray(0, 5).toString()).toBe("%PDF-");
 });
 it("impagina su più pagine le giornate con molte vendite", async () => {
@@ -177,7 +181,5 @@ it("impagina su più pagine le giornate con molte vendite", async () => {
     "Rapportino della domenica 27 settembre 2026",
   );
   expect(sheet.headerFooter.oddFooter).toContain("Bar && Co");
-  expect(emailText(report)).toContain(
-    "Numero vendite: 40 (80 articoli venduti)",
-  );
+  expect(emailText(report)).toContain("Numero vendite: 40\n");
 });

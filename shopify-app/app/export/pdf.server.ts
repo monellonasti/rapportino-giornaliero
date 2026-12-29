@@ -1,30 +1,27 @@
 import { randomUUID } from "node:crypto";
 import PDFDocument from "pdfkit";
 import {
-  cashNote,
-  DASH,
-  expenseDetail,
-  expenseLabel,
-  expensesCount,
+  expenseRows,
+  HEADS,
   layoutFor,
   orderRows,
-  paymentDetail,
-  reportMeta,
-  salesCount,
-  statusDetail,
+  recapBlocks,
+  recapTexts,
+  rowTexts,
   type Layout,
-  type PaperRow,
+  type OrderRow,
+  type RecapRow,
 } from "../paper";
 import {
-  displayMetric,
-  euro,
   shortDate,
-  statusLabel,
-  type Expense,
+  statusDetail,
+  statusName,
   type Report,
   type ReportOrder,
 } from "../report";
-import { palette as P } from "./theme";
+// Solo bianco e nero: si stampa così.
+const INK = "black";
+const WHITE = "white";
 
 type Doc = PDFKit.PDFDocument;
 interface TextStyle {
@@ -38,37 +35,55 @@ interface Area {
 }
 
 // Tutta la giornata in un foglio A4 orizzontale: vendite a sinistra, riepilogo a destra.
+// Nero su bianco e senza fondini: resta nitido anche con una stampante in bianco e nero.
 const MARGIN = { x: 28, top: 26, bottom: 34 };
-const SIDE = 196;
-const GUTTER = 14;
-const PAD = 5;
+const SIDE = 192;
+const GUTTER = 22;
 
 // I font standard PDF usano la codifica WinAnsi: i caratteri non rappresentabili
 // diventano "?" invece di corrompere l'impaginazione.
 const clean = (s: string) =>
   s.replace(/[^\x20-\x7e\xa0-\xff€–—‘’“”•…\n]/g, "?");
 
-// Strumenti di disegno. Con `dry` misurano senza scrivere nel PDF.
+// Strumenti di disegno. Con `dry` misurano senza scrivere nel PDF. Cercando la dimensione
+// giusta gli stessi testi si misurano decine di volte: `sizes` ricorda le misure già prese.
 class Pen {
   constructor(
     readonly doc: Doc,
     readonly dry = false,
+    private readonly sizes = new Map<string, number>(),
   ) {}
-  private font({ size = 8.5, bold = false }: TextStyle) {
+  private font({ size = 9, bold = false }: TextStyle) {
     return this.doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(size);
   }
+  // Larghezza del testo su una riga o, con `width`, altezza a capo in quello spazio.
+  private sizeOf(value: string, style: TextStyle, width?: number) {
+    const key = [value, style.size, style.bold, width].join("\n");
+    let size = this.sizes.get(key);
+    if (size === undefined) {
+      const font = this.font(style);
+      size =
+        width === undefined
+          ? font.widthOfString(clean(value))
+          : font.heightOfString(clean(value), { width });
+      this.sizes.set(key, size);
+    }
+    return size;
+  }
   widthOf(value: string, style: TextStyle = {}) {
-    return this.font(style).widthOfString(clean(value));
+    return this.sizeOf(value, style);
   }
   measure(value: string, width: number, style: TextStyle = {}) {
-    return this.font(style).heightOfString(clean(value), { width });
+    // Se non va a capo, l'altezza non dipende dallo spazio che ha.
+    const single = this.widthOf(value, style) + 2 <= width;
+    return this.sizeOf(value, style, single ? Infinity : width);
   }
   // Testo su una riga; restituisce la larghezza occupata.
   text(value: string, x: number, y: number, style: TextStyle = {}) {
     const width = this.widthOf(value, style);
     if (!this.dry)
       this.font(style)
-        .fillColor(style.color ?? P.ink)
+        .fillColor(style.color ?? INK)
         .text(clean(value), x, y, { lineBreak: false });
     return width;
   }
@@ -86,27 +101,17 @@ class Pen {
     if (this.dry) return;
     // Altezza libera: le pagine nuove le decide `Page`, non PDFKit.
     this.font(style)
-      .fillColor(style.color ?? P.ink)
+      .fillColor(INK)
       .text(clean(value), x, y, { width, height: Infinity });
   }
-  rule(x: number, y: number, width: number, color = P.line, weight = 0.5) {
+  // Sempre nera: una linea grigia, in bianco e nero, uscirebbe a puntini.
+  rule(x: number, y: number, width: number, weight = 0.25) {
     if (this.dry) return;
     this.doc
       .moveTo(x, y)
       .lineTo(x + width, y)
       .lineWidth(weight)
-      .strokeColor(color)
-      .stroke();
-  }
-  box(x: number, y: number, w: number, h: number, fill: string, radius = 5) {
-    if (!this.dry) this.doc.roundedRect(x, y, w, h, radius).fill(fill);
-  }
-  frame(x: number, y: number, w: number, h: number) {
-    if (this.dry) return;
-    this.doc
-      .roundedRect(x, y, w, h, 5)
-      .lineWidth(0.75)
-      .strokeColor(P.lineStrong)
+      .strokeColor(INK)
       .stroke();
   }
 }
@@ -126,8 +131,9 @@ class Page extends Pen {
     doc: Doc,
     readonly layout: Layout,
     dry = false,
+    sizes?: Map<string, number>,
   ) {
-    super(doc, dry);
+    super(doc, dry, sizes);
     const { width, height } = doc.page;
     const { scale } = layout;
     const x = MARGIN.x / scale;
@@ -165,96 +171,60 @@ class Page extends Pen {
   }
 }
 
-function section(pg: Page, area: Area, title: string, aside = "") {
-  pg.text(title, area.x, pg.y, { size: 10.5, bold: true });
-  if (aside)
-    pg.right(aside, area.x + area.width, pg.y + 2.5, {
-      size: 7.5,
-      color: P.muted,
-    });
-  pg.y += 14;
-  pg.rule(area.x, pg.y, area.width, P.brand, 1);
-  pg.y += 5;
-}
-
 function header(pg: Page, report: Report) {
-  const { x } = pg.full;
+  const { x, width } = pg.full;
   const top = pg.y;
-  // Stato in alto a destra: bozza in ambra, definitivo nel colore dell'app.
-  const final = report.status === "definitivo";
-  const tag = final ? "DEFINITIVO" : "BOZZA";
-  const detail = statusDetail(report);
-  const small = { size: 7.5, color: P.muted };
-  const tagWidth = pg.widthOf(tag, { size: 7, bold: true }) + 12;
-  const tagX = pg.end - pg.widthOf(detail, small) - 7 - tagWidth;
-  pg.box(tagX, top + 2, tagWidth, 13, final ? P.accent : P.warnSoft, 6.5);
-  pg.text(tag, tagX + 6, top + 5.2, {
-    size: 7,
-    bold: true,
-    color: final ? P.white : P.warn,
-  });
-  pg.right(detail, pg.end, top + 4.8, small);
   pg.text(report.title, x, top, { size: 17, bold: true });
-  pg.text(report.shopName, x, top + 22, {
-    size: 10.5,
-    bold: true,
-    color: P.ink2,
-  });
-  let right = pg.end;
-  for (const [label, value] of reportMeta(report).reverse()) {
-    right -= pg.right(value, right, top + 23.6, { size: 8 }) + 4;
-    right -= pg.right(label, right, top + 24.2, small) + 14;
-  }
-  pg.y = top + 37;
-  pg.rule(x, pg.y, pg.full.width, P.brand, 2);
+  // Stato in alto a destra: pieno se definitivo, solo contornato se bozza.
+  const final = report.status === "definitivo";
+  const tag = statusName(report).toUpperCase();
+  const style = { bold: true, color: final ? WHITE : INK };
+  const tagWidth = pg.widthOf(tag, style) + 14;
+  if (!pg.dry)
+    pg.doc
+      .roundedRect(pg.end - tagWidth, top, tagWidth, 16, 3)
+      .lineWidth(0.9)
+      .fillAndStroke(final ? INK : WHITE, INK);
+  pg.text(tag, pg.end - tagWidth + 7, top + 4.6, style);
+  pg.text(report.shopName, x, top + 22, { size: 10.5, bold: true });
+  pg.right(statusDetail(report), pg.end, top + 23.6, { size: 8 });
+  pg.y = top + 38;
+  pg.rule(x, pg.y, width, 1.5);
   pg.y += 9;
+  if (!report.alert) return;
+  pg.paragraph(report.alert, x, pg.y, width, { bold: true });
+  pg.y += pg.measure(report.alert, width, { bold: true }) + 5;
 }
 
-function kpis(pg: Page, report: Report) {
-  const gap = 7;
-  const h = 43;
-  const count = report.kpis.length;
-  const w = (pg.full.width - gap * (count - 1)) / count;
-  report.kpis.forEach((k, i) => {
-    const x = pg.full.x + i * (w + gap);
-    const value = displayMetric(k);
-    let size = 15;
-    while (size > 9 && pg.widthOf(value, { size, bold: true }) > w - 18)
-      size -= 0.5;
-    pg.box(x, pg.y, w, h, k.highlight ? P.accentSoft : P.soft);
-    pg.text(k.label, x + 9, pg.y + 6.5, {
-      size: 7,
-      bold: true,
-      color: P.muted,
-    });
-    pg.text(value, x + 9, pg.y + 16, {
-      size,
-      bold: true,
-      color: k.highlight ? P.accent : P.ink,
-    });
-    pg.text(k.hint, x + 9, pg.y + 32.5, { size: 7, color: P.muted });
-  });
-  pg.y += h + 11;
+// Titoli in testa alle colonne, con la stessa linea nera a sinistra e a destra.
+const HEAD = 21;
+const HEADING = { size: 7.5, bold: true };
+function headRule(pg: Page, { x, width }: Area) {
+  pg.y += HEAD - 2;
+  pg.rule(x, pg.y, width, 0.9);
+  pg.y += 2;
+}
+function title(pg: Page, area: Area, text: string, ...heads: string[]) {
+  pg.text(text, area.x, pg.y + 6, { size: 10, bold: true });
+  heads.forEach((head, i) =>
+    pg.right(
+      head,
+      area.x + area.width - (heads.length - 1 - i) * 54,
+      pg.y + 8.5,
+      HEADING,
+    ),
+  );
+  headRule(pg, area);
 }
 
 // Colonne del dettaglio. Il prodotto prende lo spazio rimanente; se ne avanza si allarga
 // anche la prima, così i dati della vendita stanno su una riga.
-const COLUMNS = [
-  { label: ["Vendita"], width: 93 },
-  { label: ["Prodotto"], width: 0 },
-  { label: ["Q.tà"], width: 27 },
-  { label: ["Prezzo", "confronto"], width: 51 },
-  { label: ["Prezzo", "vendita"], width: 49 },
-  { label: ["Sconto €"], width: 49 },
-  { label: ["Sconto %"], width: 43 },
-  { label: ["Totale"], width: 54 },
-];
-const HEAD = 24;
+const COLUMNS = [90, 0, 27, 48, 46, 46, 46, 46];
 function columns({ x, width }: Area): Area[] {
-  const flex = width - COLUMNS.reduce((n, c) => n + c.width, 0);
-  const extra = Math.min(57, Math.max(0, flex - 320));
-  return COLUMNS.map((c, i) => {
-    const column = { x, width: c.width || flex - extra };
+  const flex = width - COLUMNS.reduce((n, w) => n + w, 0);
+  const extra = Math.min(60, Math.max(0, flex - 320));
+  return COLUMNS.map((fixed, i) => {
+    const column = { x, width: fixed || flex - extra };
     if (!i) column.width += extra;
     x += column.width;
     return column;
@@ -262,111 +232,65 @@ function columns({ x, width }: Area): Area[] {
 }
 
 function tableHead(pg: Page) {
-  const style = { size: 7, bold: true, color: P.muted };
   columns(pg.main).forEach(({ x, width }, i) => {
-    const { label } = COLUMNS[i];
-    label.forEach((line, n) => {
-      const y = pg.y + 8 * (n + 2 - label.length);
-      if (i < 2) pg.text(line, x + (i ? PAD : 0), y, style);
-      else pg.right(line, x + width - PAD, y, style);
+    // I titoli lunghi («Prezzo confronto») vanno su due righe.
+    const lines = HEADS[i].split(/(?<=^Prezzo) /);
+    lines.forEach((line, n) => {
+      const y = pg.y + 8.5 * (n + 2 - lines.length);
+      if (i < 2) pg.text(line, x, y, HEADING);
+      else pg.right(line, x + width, y, HEADING);
     });
   });
-  pg.y += 18.5;
-  pg.rule(pg.main.x, pg.y, pg.main.width, P.lineStrong, 0.6);
-  pg.y += HEAD - 18.5 - 2;
+  headRule(pg, pg.main);
 }
 
-// Etichetta con una nota: la nota va a capo se non entra accanto.
-function labelled(
-  pg: Page,
-  label: string,
-  note: string,
-  width: number,
-  style: TextStyle,
-  small: TextStyle,
-) {
-  const height = pg.measure(label, width, style);
-  const left = pg.widthOf(label, style) + 6;
-  const beside = left + pg.widthOf(note, small) <= width;
-  return {
-    height: note && !beside ? height + pg.measure(note, width, small) : height,
-    draw(x: number, y: number) {
-      pg.paragraph(label, x, y, width, style);
-      if (note && beside) pg.text(note, x + left, y + 1.1, small);
-      else if (note) pg.paragraph(note, x, y + height - 0.5, width, small);
-    },
-  };
-}
-const rowText = (pg: Page, row: PaperRow) =>
-  labelled(
-    pg,
-    row.label,
-    row.note ?? "",
-    columns(pg.main)[1].width - 2 * PAD,
-    { bold: row.total },
-    { size: 7, color: P.muted },
-  );
-
-function orderRow(pg: Page, row: PaperRow, single: boolean) {
-  const cols = columns(pg.main);
-  const text = rowText(pg, row);
-  const h = text.height + 2 * pg.pad;
-  const y = pg.y + pg.pad + 0.9;
-  if (row.total)
-    pg.box(
-      cols[1].x,
-      pg.y,
-      pg.main.x + pg.main.width - cols[1].x,
-      h,
-      P.soft,
-      0,
-    );
-  text.draw(cols[1].x + PAD, y);
-  row.values.forEach((value, i) => {
-    const c = cols[i + 2];
+function orderRow(pg: Page, row: OrderRow, only: boolean) {
+  const [, product, ...cells] = columns(pg.main);
+  const style = { bold: row.total };
+  const y = pg.y + pg.pad / 2;
+  pg.paragraph(row.label, product.x, y, product.width, style);
+  rowTexts(row).forEach((value, i) => {
     // In evidenza il totale della vendita, non quello di ogni articolo.
-    const bold = row.total || (single && i === row.values.length - 1);
-    if (value)
-      pg.right(value, c.x + c.width - PAD, y, {
-        bold,
-        color: value === DASH ? P.muted : P.ink,
-      });
+    const bold = row.total || (only && i === row.values.length - 1);
+    if (value) pg.right(value, cells[i].x + cells[i].width, y, { bold });
   });
-  pg.y += h;
+  pg.y += pg.measure(row.label, product.width, style) + pg.pad;
 }
 
-// Riquadro a sinistra delle righe: numero, ora, canale e pagamento. Accanto al numero va
-// quello che ci sta, il resto a capo.
-const INFO = { size: 7.5, color: P.ink2 };
+// A sinistra delle righe: numero, ora, canale e pagamento. Accanto al numero va quello che
+// ci sta, il resto a capo.
+const INFO = { size: 8 };
 function orderInfo(pg: Page, o: ReportOrder, continued = false) {
-  const width = columns(pg.main)[0].width - 6;
-  const inner = width - 2 * PAD;
+  const { x, width: column } = columns(pg.main)[0];
+  const width = column - 7;
   const name = { bold: true };
   const time = continued ? "(continua)" : o.time;
   const rest = `${o.channel} · ${o.payment}`;
-  const all = `${time} · ${rest}`;
-  const left = pg.widthOf(o.name, name) + 6;
-  const beside = [all, time].find((s) => left + pg.widthOf(s, INFO) <= inner);
+  const all = `${time} ${rest}`;
+  const left = pg.widthOf(o.name, name) + 5;
+  const beside = [all, time].find((s) => left + pg.widthOf(s, INFO) <= width);
   const under = beside === all ? "" : beside ? rest : all;
-  const head = pg.measure(o.name, inner, name);
+  const head = pg.measure(o.name, width, name);
   return {
-    height:
-      head + (under ? pg.measure(under, inner, INFO) : 0) + 2 * pg.pad + 0.2,
-    draw(top: number, height: number) {
-      const x = pg.main.x + PAD;
-      const y = top + pg.pad + 0.9;
-      pg.box(pg.main.x, top, width, height, P.accentSoft, 4);
-      pg.paragraph(o.name, x, y, inner, name);
+    height: head + (under ? pg.measure(under, width, INFO) : 0) + pg.pad,
+    draw() {
+      const y = pg.y + pg.pad / 2;
+      pg.paragraph(o.name, x, y, width, name);
       if (beside) pg.text(beside, x + left, y + 0.8, INFO);
-      if (under) pg.paragraph(under, x, y + head, inner, INFO);
+      if (under) pg.paragraph(under, x, y + head, width, INFO);
     },
   };
 }
 
 function order(pg: Page, o: ReportOrder) {
   const rows = orderRows(o);
-  const heightOf = (row: PaperRow) => rowText(pg, row).height + 2 * pg.pad;
+  // Le righe di una vendita sono vicine; tra una vendita e l'altra c'è più spazio e una linea.
+  const gap = pg.pad / 2 + 0.5;
+  const heightOf = (row: OrderRow) =>
+    pg.measure(row.label, columns(pg.main)[1].width, { bold: row.total }) +
+    pg.pad;
   const block = () =>
+    2 * gap +
     Math.max(
       rows.reduce((n, row) => n + heightOf(row), 0),
       orderInfo(pg, o).height,
@@ -374,254 +298,117 @@ function order(pg: Page, o: ReportOrder) {
   const head = () => tableHead(pg);
   // Una vendita resta intera; solo se è più lunga di una pagina prosegue su quella dopo.
   const whole = block() <= pg.bottom - pg.top - HEAD;
-  pg.ensure(whole ? block() : orderInfo(pg, o).height, head);
+  pg.ensure(whole ? block() : 2 * gap + orderInfo(pg, o).height, head);
   for (let start = 0; start < rows.length;) {
+    pg.y += gap;
     let end = start;
     let height = 0;
     do height += heightOf(rows[end++]);
     while (
       end < rows.length &&
-      (pg.dry || pg.y + height + heightOf(rows[end]) <= pg.bottom)
+      (pg.dry || pg.y + height + heightOf(rows[end]) + gap <= pg.bottom)
     );
     const top = pg.y;
     const info = orderInfo(pg, o, start > 0);
-    height = Math.max(height, info.height);
-    info.draw(top, height);
-    const { x } = columns(pg.main)[1];
-    const width = pg.main.x + pg.main.width - x;
-    rows.slice(start, end).forEach((row, i) => {
-      if (i) pg.rule(x, pg.y, width);
+    info.draw();
+    for (const row of rows.slice(start, end))
       orderRow(pg, row, rows.length === 1);
-    });
-    pg.y = top + height;
-    pg.rule(x, pg.y, width);
-    pg.y += 3;
+    pg.y = top + Math.max(height, info.height) + gap;
+    pg.rule(pg.main.x, pg.y, pg.main.width);
     start = end;
     if (start < rows.length) pg.ensure(Infinity, head);
   }
 }
 
 function orders(pg: Page, report: Report) {
-  section(pg, pg.main, "Dettaglio vendite", salesCount(report));
-  if (!report.orders.length) {
-    pg.text("Nessuna vendita nella data scelta.", pg.main.x, pg.y + 2, {
-      color: P.muted,
-    });
-    pg.y += 20;
-    return;
-  }
-  pg.y -= 3;
   tableHead(pg);
   for (const o of report.orders) order(pg, o);
+  if (report.orders.length) return;
+  pg.text("Nessuna vendita", pg.main.x, pg.y + 6);
+  pg.y += 22;
 }
 
-function panel(pg: Page, title: string, body: (inner: Area) => void) {
+// Riga del riepilogo, con i valori allineati a destra.
+function recapRow(pg: Page, row: RecapRow) {
   const { x, width } = pg.side;
-  const top = pg.y;
-  pg.text(title, x + 9, top + 6.5, { size: 9, bold: true });
-  pg.y = top + 19;
-  body({ x: x + 9, width: width - 18 });
-  pg.y += 4;
-  pg.frame(x, top, width, pg.y - top);
-  pg.y += 7;
-}
-
-// Riga etichetta/valori del riepilogo, con i valori allineati a destra.
-function pair(
-  pg: Page,
-  { x, width }: Area,
-  label: string,
-  values: string[],
-  { bold = false, detail = "", rule = true } = {},
-) {
+  const key = row.look === "key";
   const pad = Math.min(pg.pad, 2);
-  const y = pg.y + pad + 0.9;
-  const style = { size: 8, bold };
+  const style = { size: 8.5, bold: key || row.look === "strong" };
+  const size = key ? 12 : style.size;
+  const values = recapTexts(row);
   let room = width;
   values.forEach((value, i) => {
-    const right = width - (values.length - 1 - i) * 50;
-    const color = value === DASH ? P.muted : P.ink;
-    room = Math.min(
-      room,
-      right - 6 - pg.right(value, x + right, y, { ...style, color }),
-    );
+    const right = width - (values.length - 1 - i) * 54;
+    const used = pg.right(value, x + right, pg.y + pad, { ...style, size });
+    if (value) room = Math.min(room, right - 6 - used);
   });
-  const text = labelled(
-    pg,
-    label,
-    detail,
-    room,
-    { ...style, color: bold ? P.ink : P.ink2 },
-    { size: 6.5, color: P.muted },
-  );
-  text.draw(x, y);
-  pg.y += text.height + 0.2 + 2 * pad;
-  if (rule) pg.rule(x, pg.y, width);
+  const y = pg.y + pad + (size - style.size) * 0.75;
+  pg.paragraph(row.label, x, y, room, style);
+  pg.y = y + pg.measure(row.label, room, style) + pad;
 }
 
-// Uscita di cassa: causale e importo, poi ora, note e operatore. Quelle annullate
-// restano in elenco, barrate e in grigio, con chi le ha annullate e quando.
-function expense(pg: Page, { x, width }: Area, e: Expense, report: Report) {
-  const off = !!e.cancelledAt;
-  const style = { size: 7.5, color: off ? P.muted : P.ink };
-  const small = { size: 6.5, color: P.muted };
-  const amount = euro(e.amountCents);
-  const amountWidth = pg.widthOf(amount, style);
-  const label = expenseLabel(e);
-  const detail = expenseDetail(e, report.timezone);
-  const labelWidth = width - amountWidth - 8;
-  const h = pg.measure(label, labelWidth, style);
-  const height = h + pg.measure(detail, width, small) + 3;
+// Singola uscita di cassa: causale, note e importo, barrato se è stata annullata.
+const isExpense = ({ look }: RecapRow) =>
+  look === "expense" || look === "cancelled";
+function expense(pg: Page, { x, width }: Area, row: RecapRow) {
+  const style = { size: 8 };
+  const [value] = recapTexts(row);
+  const used = pg.widthOf(value, style);
+  const room = width - used - 8;
+  const height = pg.measure(row.label, room, style) + 2;
   pg.ensure(height);
-  pg.paragraph(label, x, pg.y, labelWidth, style);
-  pg.right(amount, x + width, pg.y, style);
-  if (off) pg.rule(x + width - amountWidth, pg.y + 4, amountWidth, P.muted);
-  pg.paragraph(detail, x, pg.y + h, width, small);
+  pg.paragraph(row.label, x, pg.y, room, style);
+  pg.right(value, x + width, pg.y, style);
+  if (row.look === "cancelled") pg.rule(x + width - used, pg.y + 4, used, 0.5);
   pg.y += height;
 }
 
 function recap(pg: Page, report: Report) {
-  section(pg, pg.side, "Riepilogo giornaliero");
-  // Voci di vendita nell'ordine del rapportino originale.
-  const sales = report.summary.filter((m) => m.group === "vendite");
-  panel(pg, "Vendite", (inner) =>
-    sales.forEach((m, i) =>
-      pair(pg, inner, m.label, [displayMetric(m)], {
-        bold: m.strong,
-        rule: i < sales.length - 1,
-      }),
-    ),
-  );
-  panel(pg, "Pagamenti del giorno", (inner) => {
-    const head = { size: 6.5, bold: true, color: P.muted };
-    const right = inner.x + inner.width;
-    pg.text("Metodo", inner.x, pg.y, head);
-    pg.right("Incassi", right - 50, pg.y, head);
-    pg.right("Rimborsi", right, pg.y, head);
-    pg.y += 9.5;
-    pg.rule(inner.x, pg.y, inner.width, P.lineStrong, 0.6);
-    if (!report.payments.length)
-      pair(pg, inner, "Nessun movimento nel giorno", []);
-    for (const p of report.payments)
-      pair(
-        pg,
-        inner,
-        p.label,
-        [euro(p.receipts), p.refunds ? euro(p.refunds) : DASH],
-        { detail: paymentDetail(report, p) },
-      );
-    pair(
-      pg,
-      inner,
-      "Totale",
-      [
-        euro(report.receiptsTotal),
-        report.refundsTotal ? euro(report.refundsTotal) : DASH,
-      ],
-      { bold: true, rule: false },
-    );
-  });
-  panel(pg, "Cassa contanti", (inner) => {
-    pair(pg, inner, "Contanti incassati", [euro(report.cashReceipts)]);
-    pair(pg, inner, "Rimborsi contanti", [euro(-report.cashRefunds)]);
-    pair(pg, inner, "Uscite di cassa", [euro(-report.expensesTotal)], {
-      rule: false,
-    });
-    if (!pg.layout.below) {
-      const list = { x: inner.x + 7, width: inner.width - 7 };
-      for (const e of report.expenses) expense(pg, list, e, report);
-    }
-    pg.y += 2;
-    pg.box(inner.x - 4, pg.y, inner.width + 8, 21, P.accentSoft, 4);
-    const accent = { bold: true, color: P.accent };
-    pg.text("Contanti attesi", inner.x + 2, pg.y + 6.2, accent);
-    pg.right(euro(report.cashExpected), inner.x + inner.width - 2, pg.y + 4.2, {
-      ...accent,
-      size: 12,
-    });
-    pg.y += 25;
-    const small = { size: 6.5, color: P.muted };
-    const note = cashNote(report);
-    pg.paragraph(note, inner.x, pg.y, inner.width, small);
-    pg.y += pg.measure(note, inner.width, small);
+  const inset = { x: pg.side.x + 8, width: SIDE - 8 };
+  recapBlocks(report).forEach(({ title: text, heads, rows }, i) => {
+    if (i) pg.y += 5;
+    title(pg, pg.side, text, ...heads);
+    for (const row of rows)
+      if (!isExpense(row)) recapRow(pg, row);
+      else if (!pg.layout.below) expense(pg, inset, row);
   });
 }
 
 function expenses(pg: Page, report: Report) {
-  if (!report.expenses.length) return;
+  const rows = expenseRows(report);
+  if (!rows.length) return;
   pg.ensure(60);
-  pg.y += 8;
-  section(pg, pg.main, "Uscite di cassa", expensesCount(report));
-  const { x, width } = pg.main;
-  for (const e of report.expenses)
-    expense(pg, { x, width: width - PAD }, e, report);
-}
-
-function notes(pg: Page, report: Report) {
-  const { x, width } = pg.full;
-  const style = { size: 6.5, color: P.muted };
-  const text = report.warnings.join("  •  ");
-  const inner = width - COLUMNS[0].width;
-  const height = pg.measure(text, inner, style);
-  pg.ensure(height + 6);
-  pg.rule(x, pg.y, width);
-  pg.y += 6;
-  pg.text("Note di lettura", x, pg.y, { ...style, bold: true });
-  pg.paragraph(text, x + COLUMNS[0].width, pg.y, inner, style);
-  pg.y += height;
+  const area = { x: pg.main.x, width: Math.min(pg.main.width, 360) };
+  title(pg, area, "Uscite di cassa");
+  for (const row of rows) expense(pg, area, row);
 }
 
 // Disegna (o misura) tutto il rapportino.
 function compose(pg: Page, report: Report) {
   header(pg, report);
-  kpis(pg, report);
   const top = pg.y;
-  const first = pg.main;
   recap(pg, report);
-  const side = pg.y;
+  if (pg.y > pg.bottom) pg.overflow = true;
   pg.y = top;
   orders(pg, report);
   if (pg.layout.below) expenses(pg, report);
-  if (pg.main === first) pg.y = Math.max(pg.y, side);
-  pg.y += 1;
-  notes(pg, report);
   pg.close();
 }
 
+// Data, stato e numero di pagina servono solo se i fogli sono più di uno.
 function footers(doc: Doc, report: Report) {
+  const { start, count } = doc.bufferedPageRange();
+  if (count === 1) return;
   const pen = new Pen(doc);
-  const range = doc.bufferedPageRange();
-  const final = report.status === "definitivo";
-  const label = `Rapportino del ${shortDate(report.date)}  ·  ${report.shopName}  ·  ${
-    final ? statusLabel(report) : "Bozza, non valida come chiusura"
-  }`;
-  const style = { size: 7, color: P.muted };
-  for (let i = 0; i < range.count; i++) {
-    doc.switchToPage(range.start + i);
-    if (!final) watermark(doc);
+  const label = `Rapportino del ${shortDate(report.date)} · ${report.shopName} · ${statusName(report)}`;
+  for (let i = 0; i < count; i++) {
+    doc.switchToPage(start + i);
     const { width, height } = doc.page;
     const y = height - MARGIN.bottom + 12;
-    pen.rule(MARGIN.x, y - 5, width - 2 * MARGIN.x);
-    pen.text(label, MARGIN.x, y, style);
-    pen.right(`Pagina ${i + 1} di ${range.count}`, width - MARGIN.x, y, style);
+    const page = `Pagina ${i + 1} di ${count}`;
+    pen.text(label, MARGIN.x, y, { size: 7.5 });
+    pen.right(page, width - MARGIN.x, y, { size: 7.5 });
   }
-}
-
-// Scritta "BOZZA" in trasparenza al centro della pagina.
-function watermark(doc: Doc) {
-  const { width, height } = doc.page;
-  doc.save();
-  doc.rotate(-24, { origin: [width / 2, height / 2] });
-  doc.font("Helvetica-Bold").fontSize(130).fillColor(P.ink).fillOpacity(0.06);
-  doc.text(
-    "BOZZA",
-    width / 2 - doc.widthOfString("BOZZA") / 2,
-    height / 2 - 55,
-    {
-      lineBreak: false,
-    },
-  );
-  doc.restore();
 }
 
 export async function pdf(report: Report): Promise<Buffer> {
@@ -656,12 +443,13 @@ export async function pdf(report: Report): Promise<Buffer> {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
   });
+  const sizes = new Map<string, number>();
   const layout = layoutFor(report, (l) => {
-    const trial = new Page(doc, l, true);
+    const trial = new Page(doc, l, true, sizes);
     compose(trial, report);
     return !trial.overflow;
   });
-  compose(new Page(doc, layout), report);
+  compose(new Page(doc, layout, false, sizes), report);
   footers(doc, report);
   doc.end();
   return done;

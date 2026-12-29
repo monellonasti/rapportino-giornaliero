@@ -5,11 +5,11 @@ Software per generare il rapportino giornaliero da ordini Shopify e Shopify POS,
 ## Cosa fa
 - Scarica gli ordini di una data da Shopify Admin GraphQL API, nel fuso orario del negozio. Esclude ordini di test e annullati.
 - Raggruppa il report per ordine/vendita, con ora, canale e metodo di pagamento.
-- Mostra per ogni prodotto: quantità, prezzo di confronto, prezzo vendita, totale confronto, sconto importo, sconto %, totale vendita.
-- Nella riga "Totale merce" di ogni vendita include anche lo sconto fatto sull'ordine (es. arrotondamento in cassa), così il totale coincide con il totale ordine senza spedizione.
+- Mostra per ogni prodotto: quantità, prezzo di confronto, prezzo vendita, sconto in euro e in percentuale, totale.
+- La riga "Totale" di ogni vendita è il totale dell'ordine, spedizione compresa; il suo sconto include quello fatto sull'ordine (es. arrotondamento in cassa).
 - Le righe aggiunte in cassa per arrivare al prezzo del negozio ("Articolo personalizzato", "Differenza prezzo…", "Arrotondamento") contano negli importi ma non nel numero di articoli, a meno che siano le uniche della vendita.
 - Calcola il riepilogo giornaliero: Totale vendite IVA inclusa ed esclusa, Sconto confronto totale e medio, Sconti applicati Shopify, Totale merce, Totale spedizione, Numero vendite, Percentuale Online, Percentuale POS, Articoli venduti e Scontrino medio, più l'incasso per metodo di pagamento.
-- Esporta un Excel stampabile in A4 orizzontale, con blocchi ordine che non vengono spezzati tra due pagine.
+- Esporta un Excel in bianco e nero che si stampa su un foglio A4 orizzontale; solo le giornate molto piene proseguono su altre pagine, senza vendite spezzate.
 - Stampa bozza o stampa definitiva: la definitiva viene bloccata, inviata per email al gestore e stampata.
 
 ## Installazione
@@ -49,14 +49,13 @@ Scope minimi consigliati:
 Shopify consente di default l'accesso agli ordini degli ultimi 60 giorni; per ordini più vecchi serve accesso esteso `read_all_orders`.
 
 ## Layout
-Stesso design dell'app Shopify:
+Stesso design dell'app Shopify, in bianco e nero e con i soli dati:
 
 - titolo "Rapportino del venerdì 3 luglio 2026" con lo stato BOZZA o DEFINITIVO in alto a destra;
-- nome del negozio, fuso orario e data di generazione sotto il titolo;
-- sei riquadri: vendite IVA inclusa ed esclusa, sconto totale, numero vendite, scontrino medio e incasso contanti (vendite pagate solo in contanti);
-- un blocco per ogni vendita con ora locale, canale e pagamento, righe prodotto e riga "Totale merce";
-- riepilogo giornaliero nell'ordine originale e incasso per metodo di pagamento;
-- foglio A4 orizzontale, piè di pagina con stato e numero di pagina.
+- sotto, nome del negozio, data e ora (nel definitivo anche chi ha chiuso);
+- a sinistra le vendite con ora locale, canale e pagamento, una riga per prodotto e il totale;
+- a destra il riepilogo giornaliero nell'ordine originale e l'incasso per metodo di pagamento;
+- piè di pagina con stato e numero di pagina, solo se i fogli sono più di uno.
 
 ## Uso
 Genera la bozza del rapportino di oggi, senza stamparla:
@@ -65,7 +64,7 @@ Genera la bozza del rapportino di oggi, senza stamparla:
 python main.py
 ```
 
-Genera e stampa la bozza di una data specifica (sulla carta compare "BOZZA" in alto su ogni pagina):
+Genera e stampa la bozza di una data specifica (sulla carta compare "BOZZA" in alto a destra):
 
 ```bash
 python main.py --date 2026-07-02 --stampa bozza
@@ -99,7 +98,7 @@ Dalla cartella dello script, senza chiamate reali a Shopify, email o stampante:
 python -m unittest discover -s tests -v
 ```
 
-Verificano omaggi e sconti sull'ordine, nuovi tentativi su errori temporanei e limite di velocità di Shopify, ordini con più di 100 righe e il flusso della stampa definitiva (registro, impronta SHA-256, email, ristampa).
+Verificano omaggi e sconti sull'ordine, nuovi tentativi su errori temporanei e limite di velocità di Shopify, ordini con più di 100 righe, il foglio Excel (una pagina, vendite intere, solo bianco e nero) e il flusso della stampa definitiva (registro, impronta SHA-256, email, ristampa).
 
 ## Nota importante
 Il prezzo di listino usato nel rapportino è il `compareAtPrice` / prezzo di confronto Shopify. Se manca, il software usa il prezzo venduto e imposta sconto a zero.

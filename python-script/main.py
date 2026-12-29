@@ -32,9 +32,9 @@ def load_report(client, report_date, shop_name, status='bozza', closed_by=None):
 
 
 def email_text(report, digest):
-    lines = [f'{report.title} – {report.shop_name}', report.status_label(), '']
-    for label, value, kind, hint, _ in report.kpis:
-        lines.append(f'{label}: {euro(value) if kind == "money" else value} ({hint})')
+    lines = [f'{report.title} – {report.shop_name}', f'{report.status.capitalize()} · {report.status_detail()}', '']
+    for label, value, kind in report.kpis:
+        lines.append(f'{label}: {euro(value) if kind == "money" else value}')
     lines += ['', 'In allegato il rapportino definitivo in Excel, con fogli protetti da modifiche.',
               f'Impronta SHA-256 del file: {digest}']
     return '\n'.join(lines)

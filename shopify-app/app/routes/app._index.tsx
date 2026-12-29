@@ -188,12 +188,6 @@ export default function Rapportino() {
   return (
     <main className="app">
       <header className="appbar no-print">
-        <div className="appbar-title">
-          <strong>Rapportino giornaliero</strong>
-          <span>
-            {report?.shopName || "Report vendite e movimenti di cassa"}
-          </span>
-        </div>
         <Form method="get" className="date-form">
           <label className="field">
             Data

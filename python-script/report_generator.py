@@ -1,4 +1,5 @@
 """Rapportino vendite in Excel, con lo stesso layout dell'app Shopify."""
+import math
 import re
 import secrets
 from dataclasses import dataclass
@@ -9,39 +10,34 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
-from openpyxl.cell.rich_text import CellRichText, TextBlock
-from openpyxl.cell.text import InlineFont
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from openpyxl.workbook.protection import WorkbookProtection
+from openpyxl.worksheet.page import PageMargins
 from openpyxl.worksheet.pagebreak import Break
 
-# Stessa palette dell'app (app/export/theme.ts).
-BRAND = '173B36'
-ON_BRAND = 'C9DDD6'
-ACCENT = '174F43'
-ACCENT_SOFT = 'E6F0EC'
-INK = '16241F'
-INK2 = '3F504A'
-MUTED = '5F6F6A'
-LINE = 'E2E8E5'
-LINE_STRONG = 'C9D3CF'
-SOFT = 'F1F5F3'
+# Solo bianco e nero, con lo stesso foglio dell'app (app/export/excel.server.ts): vendite a
+# sinistra, riepilogo a destra.
+INK = '000000'
 WHITE = 'FFFFFF'
-WARN = '7A4D00'
-WARN_LINE = 'F0D08A'
-
-FONT = 'Aptos'
+FONT = 'Arial'
 MONEY = '#,##0.00 "€";-#,##0.00 "€"'
-MONEY_OR_DASH = '#,##0.00 "€";-#,##0.00 "€";"–"'
+PLAIN = '#,##0.00'
 PERCENT = '0.0%'
-PERCENT_OR_DASH = '0.0%;-0.0%;"–"'
-LAST = 8  # colonne A:H
-WIDTHS = [42, 7, 16, 14, 14, 12, 11, 15]
-HEADS = ['Prodotto', 'Q.tà', 'Prezzo confronto', 'Prezzo vendita', 'Tot. confronto', 'Sconto €', 'Sconto %', 'Totale vendita']
-LINE_FORMATS = [None, '0', MONEY, MONEY, MONEY, MONEY_OR_DASH, PERCENT_OR_DASH, MONEY]
-CARDS = [(1, 1), (2, 5), (6, 8)]
-# Altezza utile, in punti, di una pagina A4 orizzontale con i margini del foglio.
-PAGE_HEIGHT = 490
+HEADS = ['Vendita', 'Ora', 'Canale', 'Pagamento', 'Prodotto', 'Q.tà', 'Prezzo confronto', 'Prezzo vendita',
+         'Sconto €', 'Sconto %', 'Totale']
+FORMATS = ['0', PLAIN, PLAIN, PLAIN, PERCENT, PLAIN]  # dalla quantità in poi
+WIDTHS = [7.5, 6, 7, 15, 58, 5, 9.5, 9, 9, 9, 9.5, 2, 27, 10, 10.5]
+PRODUCT = 5
+SALES = len(HEADS)
+SIDE = SALES + 2
+LAST = len(WIDTHS)
+# Altezze in punti. Fino a ONE_PAGE la stampa si riduce a un foglio (testo di circa 6 punti), oltre
+# va su più pagine alte al massimo PAGE.
+ROW = 15
+HEAD = 26
+ONE_PAGE = 860
+PAGE = 700
 GIORNI = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica']
 MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto',
         'settembre', 'ottobre', 'novembre', 'dicembre']
@@ -62,14 +58,6 @@ def get_amount(money_set):
 
 def euro(value):
     return f'{money(value):,.2f} €'.replace(',', 'X').replace('.', ',').replace('X', '.')
-
-
-def percent(value):
-    return f'{value * 100:.1f}%'.replace('.', ',')
-
-
-def plural(n, one, many):
-    return f'{n} {one if n == 1 else many}'
 
 
 def normalize_channel(source_name):
@@ -169,11 +157,11 @@ class Report:
     def final(self):
         return self.status == 'definitivo'
 
-    def status_label(self):
-        if self.final:
-            by = f' da {self.closed_by}' if self.closed_by else ''
-            return f'Definitivo · chiuso il {self.generated_at:%d/%m/%Y} alle {self.generated_at:%H:%M}{by}'
-        return 'Bozza · non valida come chiusura'
+    def status_detail(self):
+        when = f'{self.generated_at:%d/%m/%Y} alle {self.generated_at:%H:%M}'
+        if not self.final:
+            return when
+        return f'chiuso il {when}' + (f' · operatore {self.closed_by}' if self.closed_by else '')
 
 
 def build_sale(order, zone):
@@ -245,7 +233,7 @@ def build_report(orders, report_date, shop_name, timezone, status='bozza', close
     average = money(total / count) if count else Decimal('0.00')
     share = (lambda channel: sum(1 for s in sales if s.channel == channel) / count if count else 0.0)
     cash = sum((s.total for s in sales if s.payment == 'Contanti'), Decimal('0'))
-    mixed = sum(1 for s in sales if 'Contanti' in s.payment.split(' + ') and s.payment != 'Contanti')
+    mixed = any('Contanti' in s.payment.split(' + ') and s.payment != 'Contanti' for s in sales)
     payments = {}
     for s in sales:
         payments[s.payment] = payments.get(s.payment, Decimal('0')) + s.total
@@ -259,14 +247,13 @@ def build_report(orders, report_date, shop_name, timezone, status='bozza', close
         closed_by=closed_by,
         sales=sales,
         kpis=[
-            ('Vendite IVA inclusa', total, 'money', 'Spedizioni incluse', False),
-            ('Vendite IVA esclusa', total - tax, 'money', f'IVA {euro(tax)}', False),
-            ('Sconto totale', compare_discount, 'money', f'{percent(rate)} sul prezzo confronto', False),
-            ('Numero vendite', count, 'number', plural(items, 'articolo venduto', 'articoli venduti'), False),
-            ('Scontrino medio', average, 'money', 'IVA inclusa', False),
-            ('Incasso contanti', cash, 'money',
-             f'Esclusi {plural(mixed, "pagamento misto", "pagamenti misti")}' if mixed else 'Vendite pagate in contanti',
-             True),
+            ('Vendite IVA inclusa', total, 'money'),
+            ('Vendite IVA esclusa', total - tax, 'money'),
+            ('Sconto totale', compare_discount, 'money'),
+            ('Numero vendite', count, 'number'),
+            ('Scontrino medio', average, 'money'),
+            # I pagamenti misti restano fuori: Shopify non dice qui quanta parte era in contanti.
+            ('Incasso contanti (esclusi pagamenti misti)' if mixed else 'Incasso contanti', cash, 'money'),
         ],
         # Voci di vendita nell'ordine del rapportino originale.
         summary=[
@@ -288,225 +275,181 @@ def build_report(orders, report_date, shop_name, timezone, status='bozza', close
     )
 
 
+def sale_rows(sale):
+    """Righe di una vendita: (etichetta, valori dalla quantità in poi, è il totale). `None` dove non c'è
+    niente da scrivere. Il totale c'è se non basta l'unica riga e comprende lo sconto sull'ordine."""
+    def off(value, rate):
+        return [value, rate] if value else [None, None]
+
+    rows = [(line.name, [None if line.adjustment else line.qty, line.compare, line.sold,
+                         *off(line.discount, line.discount_pct), line.total], False) for line in sale.lines]
+    for label, value in (('Spedizione', sale.shipping), ('Altre voci', sale.other)):
+        if value:
+            rows.append((label, [None] * 5 + [value], False))
+    if len(rows) != 1 or sale.order_discount:
+        rows.append(('Totale', [sale.items, None, None, *off(sale.discount, sale.discount_pct), sale.total], True))
+    return rows
+
+
+def recap_blocks(report):
+    """Riepilogo: (titolo, colonne, righe), dove ogni riga è (etichetta, [(valore, tipo)], stile)."""
+    total = report.payments_total
+    looks = ['key'] + ['strong' if strong else '' for *_, strong in report.summary[1:]]
+    return [
+        ('Vendite', [], [(label, [(value, kind)], look)
+                         for (label, value, kind, _), look in zip(report.summary, looks)]),
+        ('Pagamenti', ['Incassi', '%'],
+         [(label, [(amount, 'money'), (float(amount / total) if total else 0.0, 'percent')], '')
+          for label, amount in report.payments] + [('Totale', [(total, 'money'), (None, 'percent')], 'strong')]),
+    ]
+
+
 # --- Scrittura Excel -------------------------------------------------------------
 
-def _font(**kw):
-    return Font(name=FONT, size=kw.pop('size', 10), color=kw.pop('color', INK), **kw)
-
-
-def _side(color, style='thin'):
-    return Side(style=style, color=color)
-
-
-def _num_format(kind):
-    return MONEY if kind == 'money' else PERCENT if kind == 'percent' else '0'
-
-
-def _value(value, kind):
-    return float(value) if kind == 'money' else value
-
-
-def _paint(ws, row, first, last, font=None, fill=None, align=None, num_format=None, border=None):
-    for col in range(first, last + 1):
-        cell = ws.cell(row, col)
-        if font is not None:
-            cell.font = font
-        if fill is not None:
-            cell.fill = PatternFill('solid', fgColor=fill)
-        if align is not None:
-            cell.alignment = align
-        if num_format is not None:
-            cell.number_format = num_format
-        if border:
-            old = cell.border
-            cell.border = Border(left=border.get('left', old.left), right=border.get('right', old.right),
-                                 top=border.get('top', old.top), bottom=border.get('bottom', old.bottom))
-
-
-def _put(ws, row, col, value, last=None, font=None, **look):
-    last = last or col
-    if last > col:
+def _put(ws, row, col, value, last=None, size=10, bold=False, color=INK, num_format=None, **align):
+    if last and last > col:
         ws.merge_cells(start_row=row, start_column=col, end_row=row, end_column=last)
-    ws.cell(row, col).value = value
-    _paint(ws, row, col, last, font=font or _font(), **look)
+    cell = ws.cell(row, col)
+    cell.value = float(value) if isinstance(value, Decimal) else value
+    cell.font = Font(name=FONT, size=size, bold=bold, color=color)
+    cell.alignment = Alignment(**{'vertical': 'center', **align})
+    if num_format:
+        cell.number_format = num_format
+    return cell
 
 
-def _height(ws, row, value):
-    ws.row_dimensions[row].height = value
+def _rule(ws, row, first, last, style):
+    for col in range(first, last + 1):
+        ws.cell(row, col).border = Border(bottom=Side(style=style, color=INK))
 
 
-def _wrap_height(text, chars_per_line, line_height=13.5):
-    return 6 + line_height * max(1, -(-len(text) // chars_per_line))
+def _at_least(ws, row, height):
+    """Vendite e riepilogo stanno sulle stesse righe: vale l'altezza maggiore."""
+    ws.row_dimensions[row].height = max(ws.row_dimensions[row].height or 0, height)
 
 
-def _align(col, **extra):
-    base = dict(horizontal='left' if col == 1 else 'center' if col == 2 else 'right',
-                indent=1 if col == 1 else 0, vertical='center')
-    base.update(extra)
-    return Alignment(**base)
+def _height(ws, first, end):
+    return sum(ws.row_dimensions[row].height or ROW for row in range(first, end))
 
 
-def _rich(*parts):
-    """Testo con più stili nella stessa cella: (testo, dimensione, grassetto, colore)."""
-    return CellRichText(*[TextBlock(InlineFont(rFont=FONT, sz=size, b=bold, color=color), text)
-                          for text, size, bold, color in parts])
+def _lines(text, chars):
+    """Righe occupate da un testo a capo: Excel non adatta l'altezza da solo."""
+    return max(1, math.ceil(len(text) / chars))
 
 
-def _section(ws, row, title, aside=''):
-    rule = {'bottom': _side(BRAND, 'medium')}
-    _put(ws, row, 1, title, font=_font(size=13, bold=True), align=Alignment(vertical='bottom'), border=rule)
-    _put(ws, row, 2, aside, LAST, font=_font(size=9, color=MUTED),
-         align=Alignment(horizontal='right', vertical='bottom'), border=rule)
-    _height(ws, row, 24)
-    _height(ws, row + 1, 8)
-    return row + 2
+def _put_text(ws, row, col, text, bold=False):
+    """Un testo poco più largo della sua colonna si stringe, uno molto più lungo va a capo."""
+    chars = WIDTHS[col - 1] * 1.1
+    wraps = len(text) > chars * 1.3
+    _put(ws, row, col, text, bold=bold, **({'wrap_text': True} if wraps else {'shrink_to_fit': True}))
+    # In una colonna stretta le parole si spezzano e serve una riga in più.
+    lines = _lines(text, chars) + (1 if chars < 10 else 0)
+    _at_least(ws, row, ROW + 12 * (lines - 1 if wraps else 0))
+
+
+def _put_number(ws, row, col, value, last=None, **look):
+    """I numeri troppo larghi si stringono, invece di diventare «####»."""
+    _put(ws, row, col, value, last, horizontal='right', shrink_to_fit=True, **look)
 
 
 def _header(ws, report):
-    _put(ws, 1, 1, report.title, LAST - 2, font=_font(size=18, bold=True, color=WHITE), fill=BRAND,
-         align=Alignment(vertical='center', indent=1))
-    # Stato in alto a destra: bozza in ambra, definitivo in chiaro sul verde.
-    _put(ws, 1, LAST - 1, 'DEFINITIVO' if report.final else 'BOZZA', LAST,
-         font=_font(size=12, bold=True, color=ON_BRAND if report.final else WARN_LINE), fill=BRAND,
-         align=Alignment(horizontal='right', vertical='center', indent=1))
-    _height(ws, 1, 36)
-    meta = (f'   ·   Fuso orario {report.timezone}   ·   Generato il {report.generated_at:%d/%m/%Y} '
-            f'alle {report.generated_at:%H:%M}   ·   {report.status_label()}')
-    _put(ws, 2, 1, _rich((report.shop_name, 10.5, True, WHITE), (meta, 9, False, ON_BRAND)), LAST,
-         fill=BRAND, align=Alignment(vertical='top', indent=1))
-    _height(ws, 2, 22)
-    _height(ws, 3, 12)
+    _put(ws, 1, 1, report.title, size=18, bold=True)
+    # Bozza solo contornata, definitivo pieno: si distinguono anche in bianco e nero.
+    status = _put(ws, 1, LAST, report.status.upper(), size=9, bold=True, color=WHITE if report.final else INK,
+                  horizontal='center')
+    edge = Side(style='medium', color=INK)
+    status.border = Border(left=edge, right=edge, top=edge, bottom=edge)
+    if report.final:
+        status.fill = PatternFill('solid', fgColor=INK)
+    _put(ws, 2, 1, report.shop_name, size=11, bold=True)
+    _put(ws, 2, SIDE, report.status_detail(), LAST, size=9, horizontal='right')
+    _rule(ws, 2, 1, LAST, 'medium')
+    for row, height in enumerate((26, 20, 6), 1):
+        _at_least(ws, row, height)
     return 4
 
 
-def _kpis(ws, report, top):
-    for i, (label, value, kind, hint, highlight) in enumerate(report.kpis):
-        first, last = CARDS[i % len(CARDS)]
-        row = top + (i // len(CARDS)) * 4
-        fill = ACCENT_SOFT if highlight else SOFT
-        _put(ws, row, first, label, last, font=_font(size=9, bold=True, color=MUTED), fill=fill,
-             align=Alignment(vertical='bottom', indent=1))
-        _put(ws, row + 1, first, _value(value, kind), last,
-             font=_font(size=18, bold=True, color=ACCENT if highlight else INK), fill=fill,
-             num_format=_num_format(kind), align=Alignment(horizontal='left', vertical='center', indent=1))
-        _put(ws, row + 2, first, hint, last, font=_font(size=9, color=MUTED), fill=fill,
-             align=Alignment(vertical='top', indent=1))
-        # Bordi bianchi spessi tra i riquadri per staccarli come schede.
-        for r in range(row, row + 3):
-            if first > 1:
-                _paint(ws, r, first, first, border={'left': _side(WHITE, 'thick')})
-            if last < LAST:
-                _paint(ws, r, last, last, border={'right': _side(WHITE, 'thick')})
-        for offset, value in enumerate((19, 28, 19, 8)):
-            _height(ws, row + offset, value)
-    return top + -(-len(report.kpis) // len(CARDS)) * 4 + 1
+def _heads(ws, row, first, titles, right):
+    """Titoli di una tabella; dalla colonna `right` in poi stanno sopra dei numeri."""
+    for col, title in enumerate(titles, first):
+        _put(ws, row, col, title.replace('Prezzo ', 'Prezzo\n'), size=9, bold=True, vertical='bottom',
+             horizontal='right' if col >= right else 'left', wrap_text=title.startswith('Prezzo'))
+    _rule(ws, row, first, first + len(titles) - 1, 'thin')
 
 
-def _sale(ws, sale, top):
-    r = top
-    band = {'fill': ACCENT_SOFT}
-    _put(ws, r, 1, _rich((sale.name, 11, True, INK), (f'    {sale.time}   ·   {sale.channel}   ·   {sale.payment}', 10, False, INK2)),
-         align=Alignment(vertical='center', indent=1), **band)
-    _put(ws, r, 2, 'Totale ordine', LAST - 1, font=_font(size=9, color=MUTED),
-         align=Alignment(horizontal='right', vertical='center'), **band)
-    _put(ws, r, LAST, float(sale.total), font=_font(size=11, bold=True), num_format=MONEY,
-         align=Alignment(vertical='center'), **band)
-    _height(ws, r, 24)
-    r += 1
-    for i, head in enumerate(HEADS):
-        _put(ws, r, i + 1, head, font=_font(size=8.5, bold=True, color=MUTED),
-             align=_align(i + 1, wrap_text=True, vertical='bottom'), border={'bottom': _side(LINE_STRONG)})
-    _height(ws, r, 24)
-    r += 1
-    for line in sale.lines:
-        values = [line.name, '–' if line.adjustment else line.qty, float(line.compare), float(line.sold), float(line.compare * line.qty),
-                  float(line.discount), line.discount_pct, float(line.total)]
-        for i, value in enumerate(values):
-            _put(ws, r, i + 1, value, font=_font(bold=i == LAST - 1), num_format=LINE_FORMATS[i],
-                 align=_align(i + 1, vertical='top', wrap_text=i == 0), border={'bottom': _side(LINE)})
-        _height(ws, r, _wrap_height(line.name, 46))
-        r += 1
-    if len(sale.lines) > 1 or sale.order_discount:
-        label = [('Totale merce', 10, True, INK)]
-        if sale.order_discount:
-            label.append((f'   incl. sconto ordine {euro(sale.order_discount)}', 8.5, False, MUTED))
-        values = [_rich(*label), sale.items, None, None, float(sale.compare_total), float(sale.discount),
-                  sale.discount_pct, float(sale.merchandise)]
-        for i, value in enumerate(values):
-            _put(ws, r, i + 1, value, font=_font(bold=True), fill=SOFT, num_format=LINE_FORMATS[i],
-                 align=_align(i + 1), border={'top': _side(LINE_STRONG)})
-        _height(ws, r, 20)
-        r += 1
-    # Voci che riconciliano la merce con il totale dell'ordine.
-    extra = [('Spedizione', sale.shipping)] if sale.shipping else []
-    if sale.other:
-        extra.append(("Altre voci dell'ordine", sale.other))
-    for label, value in extra:
-        rule = {'bottom': _side(LINE)}
-        _put(ws, r, 1, label, LAST - 1, font=_font(color=INK2), align=Alignment(indent=1, vertical='center'), border=rule)
-        _put(ws, r, LAST, float(value), font=_font(bold=True), num_format=MONEY, align=Alignment(vertical='center'),
-             border=rule)
-        _height(ws, r, 18)
-        r += 1
-    _height(ws, r, 12)
-    return r + 1
+def _sales(ws, report, top, starts):
+    """Scrive le vendite e ne restituisce le altezze. `starts`: quelle che cominciano una pagina, dove
+    si ripetono i titoli delle colonne."""
+    def heads(row):
+        _heads(ws, row, 1, HEADS, PRODUCT + 1)
+        _at_least(ws, row, HEAD)
+        return row + 1
 
-
-def _panel_title(ws, row, first, last, title):
-    _put(ws, row, first, title, last, font=_font(size=11, bold=True), fill=SOFT,
-         align=Alignment(vertical='center', indent=1))
+    r = heads(top)
+    heights = []
+    for i, sale in enumerate(report.sales):
+        if i in starts:
+            ws.row_breaks.append(Break(id=r - 1))
+            r = heads(r)
+        first = r
+        _put_text(ws, r, 1, sale.name, bold=True)
+        for col, text in enumerate((sale.time, sale.channel, sale.payment), 2):
+            _put_text(ws, r, col, text)
+        rows = sale_rows(sale)
+        for label, values, total in rows:
+            _put_text(ws, r, PRODUCT, label, bold=total)
+            for n, value in enumerate(values):
+                # In evidenza il totale della vendita, non quello di ogni articolo.
+                bold = total or (len(rows) == 1 and n == len(values) - 1)
+                _put_number(ws, r, PRODUCT + 1 + n, value, bold=bold, num_format=FORMATS[n])
+            r += 1
+        _rule(ws, r - 1, 1, SALES, 'hair')
+        heights.append(_height(ws, first, r))
+    if not heights:
+        _put(ws, r, 1, 'Nessuna vendita')
+    return heights
 
 
 def _recap(ws, report, top):
-    rule = {'bottom': _side(LINE)}
-    # Colonna sinistra: voci di vendita. Colonna destra: incasso per metodo di pagamento.
-    _panel_title(ws, top, 1, 3, 'Vendite')
-    for i, (label, value, kind, strong) in enumerate(report.summary):
-        row = top + 1 + i
-        font = _font(bold=strong, color=INK if strong else INK2)
-        _put(ws, row, 1, label, font=font, align=Alignment(vertical='center', indent=1), border=rule)
-        _put(ws, row, 2, _value(value, kind), 3, font=font, num_format=_num_format(kind),
-             align=Alignment(horizontal='right', vertical='center'), border=rule)
+    formats = {'money': MONEY, 'percent': PERCENT, 'number': '0'}
     r = top
-    _panel_title(ws, r, 5, 8, 'Incasso per metodo di pagamento')
-    r += 1
-    heads = {'font': _font(size=8.5, bold=True, color=MUTED), 'border': {'bottom': _side(LINE_STRONG)}}
-    _put(ws, r, 5, 'Metodo', 6, align=Alignment(indent=1, vertical='center'), **heads)
-    _put(ws, r, 7, 'Importo', align=Alignment(horizontal='right', vertical='center'), **heads)
-    _put(ws, r, 8, '% incasso', align=Alignment(horizontal='right', vertical='center'), **heads)
-    r += 1
-    if not report.payments:
-        _put(ws, r, 5, 'Nessuna vendita nel giorno', 8, font=_font(italic=True, color=MUTED),
-             align=Alignment(indent=1), border=rule)
+    for i, (title, columns, rows) in enumerate(recap_blocks(report)):
+        r += 1 if i else 0
+        _heads(ws, r, SIDE, [title, *columns] if columns else [title, '', ''], SIDE + 1)
+        ws.cell(r, SIDE).font = Font(name=FONT, size=11, bold=True, color=INK)
+        _at_least(ws, r, ROW)
         r += 1
-    for label, amount in report.payments:
-        share = float(amount / report.payments_total) if report.payments_total else 0.0
-        _put(ws, r, 5, label, 6, align=Alignment(indent=1, vertical='center'), border=rule)
-        _put(ws, r, 7, float(amount), num_format=MONEY, align=Alignment(vertical='center'), border=rule)
-        _put(ws, r, 8, share, num_format=PERCENT, align=Alignment(vertical='center'), border=rule)
-        r += 1
-    totals = {'font': _font(bold=True), 'border': {'top': _side(LINE_STRONG)}}
-    _put(ws, r, 5, 'Totale', 6, align=Alignment(indent=1, vertical='center'), **totals)
-    _put(ws, r, 7, float(report.payments_total), num_format=MONEY, align=Alignment(vertical='center'), **totals)
-    _put(ws, r, 8, 1 if report.payments_total else 0, num_format=PERCENT, align=Alignment(vertical='center'), **totals)
-    r += 1
-    end = max(top + len(report.summary) + 1, r)
-    for row in range(top, end):
-        _height(ws, row, 19)
-    _height(ws, end, 12)
-    return end + 1
+        for label, values, look in rows:
+            key = look == 'key'
+            _put(ws, r, SIDE, label, bold=bool(look), wrap_text=True)
+            for col, (value, kind) in enumerate(values, SIDE + 1):
+                # Un solo valore usa due colonne.
+                _put_number(ws, r, col, value, LAST if len(values) == 1 else None, size=12 if key else 10,
+                            bold=bool(look), num_format=formats[kind])
+            _at_least(ws, r, ROW + 12 * (_lines(label, 28) - 1) + (1 if key else 0))
+            r += 1
 
 
-def _page_breaks(ws, starts, end):
-    """Interruzioni manuali prima dei blocchi che non entrano nella pagina corrente."""
-    used = 0
-    for i, start in enumerate(starts):
-        stop = starts[i + 1] if i + 1 < len(starts) else end
-        block = sum(ws.row_dimensions[r].height or 15 for r in range(start, stop))
-        if used > 0 and used + block > PAGE_HEIGHT:
-            ws.row_breaks.append(Break(id=start - 1))
-            used = 0
-        used = (used + block) % PAGE_HEIGHT
+def _fill(ws, report, starts=()):
+    """Riempie il foglio e ne restituisce le altezze: tutto, fino alle vendite e ogni vendita."""
+    for i, width in enumerate(WIDTHS, 1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    top = _header(ws, report)
+    _recap(ws, report, top)
+    sales = _sales(ws, report, top, starts)
+    return _height(ws, 1, ws.max_row + 1), _height(ws, 1, top + 1), sales
+
+
+def _page_starts(before, sales):
+    """Le vendite che cominciano una pagina nuova, perché nessuna si spezzi tra due."""
+    starts = set()
+    used = before
+    for i, height in enumerate(sales):
+        if i and used + height > PAGE:
+            starts.add(i)
+            used = HEAD
+        used += height
+    return starts
 
 
 def generate_excel(report, output_path):
@@ -514,56 +457,26 @@ def generate_excel(report, output_path):
     ws = wb.active
     ws.title = 'Rapportino'
     ws.sheet_view.showGridLines = False
+    # Una prova a parte dice quanto è alto il foglio e dove cominciano le pagine.
+    height, before, sales = _fill(Workbook().active, report)
+    single = height <= ONE_PAGE
+    _fill(ws, report, () if single else _page_starts(before, sales))
+    ws.print_area = f'A1:{get_column_letter(LAST)}{ws.max_row}'
     ws.page_setup.orientation = 'landscape'
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 0
-    ws.print_options.horizontalCentered = True
-    ws.page_margins.left = ws.page_margins.right = 0.4
-    # Margine alto più ampio: lascia spazio alla scritta "BOZZA" nell'intestazione di pagina.
-    ws.page_margins.top = 0.7
-    ws.page_margins.bottom = 0.6
-    ws.page_margins.header = 0.25
-    ws.page_margins.footer = 0.3
-    for i, width in enumerate(WIDTHS, 1):
-        ws.column_dimensions[chr(64 + i)].width = width
-    # "&" è un codice di formato nell'intestazione Excel: va raddoppiato.
-    footer = (f'Rapportino del {datetime.strptime(report.date, "%Y-%m-%d"):%d/%m/%Y} · {report.shop_name} · '
-              f'{report.status_label()}').replace('&', '&&')
-    ws.oddFooter.left.text = footer
-    ws.oddFooter.left.size = 8
-    ws.oddFooter.right.text = 'Pagina &P di &N'
-    ws.oddFooter.right.size = 8
-    if not report.final:
-        # Sulla carta la bozza porta "BOZZA" in alto su ogni pagina.
-        ws.oddHeader.center.text = 'BOZZA'
-        ws.oddHeader.center.size = 18
-        ws.oddHeader.center.font = f'{FONT},Bold'
-        ws.oddHeader.center.color = WARN
-
-    r = _kpis(ws, report, _header(ws, report))
-    blocks = [1, r]  # prime righe dei blocchi da non spezzare in stampa
-    items = sum(s.items for s in report.sales)
-    r = _section(ws, r, 'Dettaglio vendite',
-                 f'{plural(len(report.sales), "vendita", "vendite")}  ·  {plural(items, "articolo", "articoli")}')
-    if not report.sales:
-        _put(ws, r, 1, 'Nessuna vendita nella data scelta.', LAST, font=_font(italic=True, color=MUTED),
-             align=Alignment(horizontal='center', vertical='center'))
-        _height(ws, r, 28)
-        r += 2
-    for i, sale in enumerate(report.sales):
-        if i:
-            blocks.append(r)
-        r = _sale(ws, sale, r)
-    blocks.append(r)
-    r = _recap(ws, report, _section(ws, r, 'Riepilogo giornaliero'))
-    _put(ws, r, 1, 'Generato automaticamente da Shopify Rapportino · verifica sempre resi, cambi merce e pagamenti '
-                   'misti prima della chiusura definitiva.', LAST, font=_font(size=8.5, italic=True, color=MUTED),
-         align=Alignment(horizontal='center', vertical='center'))
-    _height(ws, r, 18)
-    ws.print_area = f'A1:H{r}'
-    _page_breaks(ws, blocks, r + 1)
+    ws.page_setup.fitToHeight = 1 if single else 0
+    ws.page_margins = PageMargins(left=0.35, right=0.35, top=0.4, bottom=0.5, header=0.2, footer=0.25)
+    if not single:
+        # Data, stato e numero di pagina servono solo se i fogli sono più di uno.
+        # "&" è un codice di formato nel piè di pagina Excel: va raddoppiato.
+        day = datetime.strptime(report.date, '%Y-%m-%d')
+        footer = f'Rapportino del {day:%d/%m/%Y} · {report.shop_name} · {report.status.capitalize()}'
+        ws.oddFooter.left.text = footer.replace('&', '&&')
+        ws.oddFooter.left.size = 8
+        ws.oddFooter.right.text = 'Pagina &P di &N'
+        ws.oddFooter.right.size = 8
 
     if report.final:
         # Definitivo: foglio e struttura bloccati con password casuale non salvata.

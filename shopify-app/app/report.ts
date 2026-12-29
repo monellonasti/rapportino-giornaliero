@@ -85,8 +85,6 @@ export interface Kpi {
   label: string;
   value: number;
   format: MetricFormat;
-  hint: string;
-  highlight?: boolean;
 }
 export interface ReportLine {
   name: string;
@@ -146,12 +144,18 @@ export interface Report {
   cashReceipts: number;
   cashRefunds: number;
   cashExpected: number;
-  warnings: string[];
+  // Presente solo se gli ordini del giorno potrebbero essere incompleti.
+  alert?: string;
 }
 
 const euroFormat = new Intl.NumberFormat("it-IT", {
   style: "currency",
   currency: "EUR",
+  useGrouping: true,
+});
+const plainFormat = new Intl.NumberFormat("it-IT", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
   useGrouping: true,
 });
 const percentFormat = new Intl.NumberFormat("it-IT", {
@@ -161,6 +165,8 @@ const percentFormat = new Intl.NumberFormat("it-IT", {
 });
 // `|| 0` evita "-0,00 €" quando si nega un importo nullo.
 export const euro = (c: number) => euroFormat.format(c / 100 || 0);
+// Senza simbolo, per le colonne di soli importi.
+export const euroPlain = (c: number) => plainFormat.format(c / 100 || 0);
 export const percent = (value: number) => percentFormat.format(value);
 export const displayMetric = (m: { value: number; format: MetricFormat }) =>
   m.format === "money"
@@ -168,8 +174,6 @@ export const displayMetric = (m: { value: number; format: MetricFormat }) =>
     : m.format === "percent"
       ? percent(m.value)
       : String(m.value);
-export const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 // Formattazione date con Intl: usata anche nel browser, senza caricare luxon.
 const format = (
   iso: string,
@@ -186,13 +190,19 @@ const dayOf = (iso: string, zone: string) =>
 export const dateTimeOf = (iso: string, zone: string) =>
   `${dayOf(iso, zone)} ${timeOf(iso, zone)}`;
 export const shortDate = (date: string) => date.split("-").reverse().join("/");
-export const generatedLabel = (report: Report) =>
-  `${dayOf(report.generatedAt, report.timezone)} alle ${timeOf(report.generatedAt, report.timezone)}`;
-// Stato mostrato su pagina, stampa, Excel e PDF.
-export const statusLabel = (report: Report) =>
-  report.status === "definitivo" && report.closedAt
-    ? `Definitivo · chiuso il ${dayOf(report.closedAt, report.timezone)} alle ${timeOf(report.closedAt, report.timezone)}`
-    : "Bozza · i dati possono ancora cambiare";
+// Stato su pagina, stampa, Excel, PDF ed email: chi ha chiuso e quando, o l'ora della bozza.
+export const statusName = (report: Report) =>
+  report.status === "definitivo" ? "Definitivo" : "Bozza";
+export const statusDetail = ({
+  closedAt,
+  closedBy,
+  generatedAt,
+  timezone,
+}: Report) => {
+  const iso = closedAt ?? generatedAt;
+  const when = `${dayOf(iso, timezone)} alle ${timeOf(iso, timezone)}`;
+  return closedAt ? `chiuso il ${when} · operatore ${closedBy}` : when;
+};
 // Copia definitiva: stessi dati della bozza, marcati come chiusi dall'operatore.
 export const asDefinitive = (
   report: Report,
@@ -336,15 +346,6 @@ export function makeReport(input: {
   const seen = new Set<string>();
   let cashReceipts = 0,
     cashRefunds = 0;
-  const warnings = [
-    "Vendite: ordini creati nel giorno, esclusi test e annullati; valori originali, non una chiusura fiscale. Rimborsi e incassi sono movimenti separati del giorno.",
-    "Prezzo confronto: valore attuale del catalogo, non storico. Sconti confronto diversi dagli sconti applicati da Shopify.",
-    "Contanti attesi senza fondo iniziale, versamenti o trasferimenti; totale di tutte le sedi. Verificare i gateway contanti e confrontare con Shopify POS.",
-  ];
-  if (orders.some((o) => o.lines.some((l) => l.adjustment)))
-    warnings.push(
-      "Le righe con il trattino al posto della quantità portano il totale al prezzo del negozio: contano negli importi, non nel numero di articoli.",
-    );
   for (const o of input.movements) {
     if (o.test) continue;
     if (o.transactions.length >= 100)
@@ -410,13 +411,6 @@ export function makeReport(input: {
   const compareDiscount = compareTotal - merchandise;
   const compareRate = compareTotal ? compareDiscount / compareTotal : 0;
   const average = orders.length ? Math.round(total / orders.length) : 0;
-  if (Date.parse(start) < Date.now() - 60 * 86400000)
-    warnings.push(
-      "Data oltre 60 giorni: con i soli scope standard Shopify può non restituire gli ordini storici. Richiedere read_all_orders per report storici completi.",
-    );
-  warnings.push(
-    "I movimenti su ordini oltre la finestra di accesso Shopify possono mancare anche in un report di oggi.",
-  );
   const day = DateTime.fromISO(input.date, { zone: input.timezone }).setLocale(
     "it",
   );
@@ -438,45 +432,18 @@ export function makeReport(input: {
     cashReceipts,
     cashRefunds,
     cashExpected,
-    warnings,
+    // Senza read_all_orders Shopify restituisce solo gli ordini degli ultimi 60 giorni.
+    ...(Date.parse(start) < Date.now() - 60 * 86400000 && {
+      alert:
+        "Data oltre 60 giorni: Shopify potrebbe non restituire tutti gli ordini.",
+    }),
     kpis: [
-      {
-        label: "Vendite IVA inclusa",
-        value: total,
-        format: "money",
-        hint: "Spedizioni incluse",
-      },
-      {
-        label: "Vendite IVA esclusa",
-        value: total - tax,
-        format: "money",
-        hint: `IVA ${euro(tax)}`,
-      },
-      {
-        label: "Sconto totale",
-        value: compareDiscount,
-        format: "money",
-        hint: `${percent(compareRate)} sul prezzo confronto`,
-      },
-      {
-        label: "Numero vendite",
-        value: orders.length,
-        format: "number",
-        hint: plural(qty, "articolo venduto", "articoli venduti"),
-      },
-      {
-        label: "Scontrino medio",
-        value: average,
-        format: "money",
-        hint: "IVA inclusa",
-      },
-      {
-        label: "Contanti attesi",
-        value: cashExpected,
-        format: "money",
-        hint: "Senza fondo cassa",
-        highlight: true,
-      },
+      { label: "Vendite IVA inclusa", value: total, format: "money" },
+      { label: "Vendite IVA esclusa", value: total - tax, format: "money" },
+      { label: "Sconto totale", value: compareDiscount, format: "money" },
+      { label: "Numero vendite", value: orders.length, format: "number" },
+      { label: "Scontrino medio", value: average, format: "money" },
+      { label: "Contanti attesi", value: cashExpected, format: "money" },
     ],
     // Ordine delle voci di vendita come nel rapportino originale.
     summary: [

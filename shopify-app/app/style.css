@@ -1,25 +1,17 @@
-/* Stessa palette di app/export/theme.ts (Excel e PDF): modificare insieme. */
+/* Bianco e nero, come Excel e PDF. Il colore resta solo in errori e
+   avvisi, che non vengono mai stampati. */
 :root {
-  --brand: #173b36;
-  --accent: #174f43;
-  --accent-hover: #0f3d33;
-  --accent-soft: #e6f0ec;
-  --ink: #16241f;
-  --ink-2: #3f504a;
-  --muted: #5f6f6a;
-  --line: #e2e8e5;
-  --line-strong: #c9d3cf;
-  --soft: #f1f5f3;
-  --canvas: #f4f6f5;
-  --surface: #ffffff;
-  --focus: #e8ad35;
-  --ok-ink: #14532d;
-  --ok-soft: #e3f4e8;
+  --ink: #111;
+  --muted: #595959;
+  --line: #d6d6d6;
+  --control: #8c8c8c;
+  --soft: #f2f2f2;
+  --canvas: #f2f2f2;
+  --surface: #fff;
   --error-ink: #7f1d1d;
   --error-soft: #fdecec;
   --warn-ink: #7a4d00;
   --warn-soft: #fff4d6;
-  --warn-line: #f0d08a;
   --radius: 12px;
   --radius-sm: 8px;
   font-family:
@@ -41,18 +33,15 @@ body {
   margin: 0;
   background: var(--canvas);
   font-size: 0.875rem;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 h1,
 h2,
-h3,
-p,
-dl,
-dd {
+p {
   margin: 0;
 }
 .app {
-  max-width: 1280px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 1.25rem 1.5rem 3rem;
 }
@@ -62,24 +51,9 @@ dd {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
+  justify-content: space-between;
   gap: 0.75rem 1.25rem;
-  padding: 1rem 1.25rem;
   margin-bottom: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.appbar-title {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  margin-right: auto;
-}
-.appbar-title strong {
-  font-size: 1rem;
-}
-.appbar-title span {
-  color: var(--muted);
 }
 .date-form,
 .appbar-actions {
@@ -94,7 +68,6 @@ dd {
   gap: 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--ink-2);
 }
 input {
   min-height: 2.25rem;
@@ -105,7 +78,7 @@ input {
   font-weight: 400;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control);
   border-radius: var(--radius-sm);
 }
 .btn {
@@ -117,7 +90,7 @@ input {
   white-space: nowrap;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -126,11 +99,11 @@ input {
 }
 .btn-primary {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: #3d3d3d;
 }
 .btn:disabled {
   opacity: 0.45;
@@ -138,18 +111,16 @@ input {
 }
 .btn:focus-visible,
 input:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 .notice {
   margin-bottom: 1rem;
   padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-left: 4px solid;
   border-radius: var(--radius-sm);
   font-weight: 500;
-}
-.notice-ok {
-  color: var(--ok-ink);
-  background: var(--ok-soft);
 }
 .notice-error {
   color: var(--error-ink);
@@ -172,8 +143,7 @@ input:focus-visible {
   margin-bottom: 1rem;
   padding: 1rem 1.25rem;
   background: var(--surface);
-  border: 1px solid var(--warn-line);
-  border-left: 4px solid var(--warn-ink);
+  border: 2px solid var(--ink);
   border-radius: var(--radius-sm);
 }
 .confirm h2 {
@@ -183,7 +153,6 @@ input:focus-visible {
 .confirm p {
   max-width: 60rem;
   margin: 0.375rem 0 0.875rem;
-  color: var(--ink-2);
 }
 .confirm-actions {
   display: flex;
@@ -195,11 +164,16 @@ input:focus-visible {
   color: var(--muted);
 }
 
-/* Documento del rapportino */
+/* Rapportino: le stesse regole a schermo (.report) e su carta (.sheet), con misure in em.
+   --row è lo spazio sopra e sotto ogni riga, --gap quello in più tra una vendita e l'altra,
+   --info la colonna con i dati della vendita. */
 .report {
+  --row: 0.25em;
+  --gap: 0.3em;
+  --info: 11.5em;
+  container-type: inline-size;
   padding: 1.75rem 2rem 2rem;
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: var(--radius);
   transition: opacity 0.2s;
 }
@@ -207,149 +181,70 @@ input:focus-visible {
   opacity: 0.55;
 }
 .report-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem 2rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 3px solid var(--brand);
-}
-.eyebrow {
-  margin-bottom: 0.375rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.2em 2em;
+  padding-bottom: 0.6em;
+  margin-bottom: 0.7em;
+  border-bottom: 0.17em solid;
 }
 .report-header h1 {
-  font-size: 1.75rem;
+  font-size: 1.9em;
   font-weight: 700;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 .report-shop {
-  margin-top: 0.375rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--ink-2);
+  font-size: 1.15em;
+  font-weight: 700;
 }
-.report-status {
-  margin-top: 0.25rem;
-  font-size: 0.8125rem;
-  color: var(--muted);
+.report-when {
+  font-size: 0.9em;
+  text-align: right;
 }
-/* Stato del rapportino: bozza in ambra, definitivo nel colore dell'app. */
+.report-alert {
+  margin-bottom: 0.7em;
+  font-weight: 700;
+}
+/* Bozza solo contornata, definitivo pieno: si distinguono anche in bianco e nero. */
 .status {
-  display: inline-block;
-  margin-left: 0.625rem;
-  padding: 0.0625rem 0.5rem;
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  color: var(--warn-ink);
-  background: var(--warn-soft);
-  border: 1px solid var(--warn-line);
-  border-radius: 999px;
+  justify-self: end;
+  padding: 0.1em 0.75em;
+  font-weight: 700;
+  text-transform: uppercase;
+  border: 0.1em solid var(--ink);
+  border-radius: 0.35em;
 }
-.status-final {
+.status-definitivo {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.watermark {
-  display: none;
-}
-.closed-note {
-  margin-bottom: 1rem;
-  padding: 0.75rem 1rem;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: var(--radius-sm);
-}
-.report-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem 1.5rem;
-}
-.report-meta dt {
-  font-size: 0.6875rem;
-  color: var(--muted);
-}
-.report-meta dd {
-  font-size: 0.8125rem;
-  font-weight: 500;
+  background: var(--ink);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
-/* Indicatori principali */
-.kpis {
+/* Riepilogo prima delle vendite; accanto, a destra, quando c'è posto. */
+.report-body,
+.recap {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin-top: 1.5rem;
+  align-items: start;
+  gap: 1.2em 2.4em;
 }
-.kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-  padding: 0.875rem 1rem;
-  background: var(--soft);
-  border-radius: var(--radius-sm);
+.report-body {
+  grid-template-columns: minmax(0, 1fr);
 }
-.kpi-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
+.recap {
+  grid-template-columns: repeat(auto-fit, minmax(min(18em, 100%), 1fr));
+  font-size: 0.95em;
 }
-.kpi-value {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-.kpi-hint {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.kpi-highlight {
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px #b9d3c9;
-}
-.kpi-highlight .kpi-value {
-  color: var(--accent);
-}
-
-/* Sezioni */
-.section {
-  margin-top: 2rem;
-}
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-  padding-bottom: 0.625rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--line-strong);
-}
-.section-head h2 {
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.section-head p {
-  font-size: 0.8125rem;
-  color: var(--muted);
-}
-.empty {
-  padding: 1.25rem;
-  text-align: center;
-  color: var(--muted);
-  background: var(--soft);
-  border-radius: var(--radius-sm);
+@container (min-width: 74em) {
+  .report-body {
+    grid-template-columns: minmax(0, 1fr) 21.5em;
+  }
+  .recap {
+    order: 1;
+    grid-template-columns: 100%;
+  }
 }
 
 /* Tabelle */
@@ -360,251 +255,139 @@ input:focus-visible {
 }
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-spacing: 0;
 }
 th,
 td {
-  padding: 0.5rem 0.875rem;
+  padding: var(--row) 0 var(--row) 0.7em;
+  font-weight: 400;
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--line);
+}
+thead tr {
+  height: 2.5em;
 }
 thead th {
-  font-size: 0.71875rem;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--muted);
-  border-bottom-color: var(--line-strong);
-}
-tfoot th,
-tfoot td {
+  padding-left: calc(0.7em / 0.85);
+  font-size: 0.85em;
   font-weight: 700;
-  border-bottom: 0;
+  line-height: 1.15;
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--ink);
+}
+th:first-child,
+.expenses td:first-child {
+  padding-left: 0;
+}
+.num,
+.sales thead th:nth-child(n + 3),
+.rows thead th + th {
+  text-align: right;
 }
 .num {
-  text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.num-left {
-  font-variant-numeric: tabular-nums;
-}
-.nil,
-.muted {
-  color: var(--muted);
-}
-.strong,
-.total {
-  font-weight: 600;
+.strong > *,
+.key > *,
+.sum td,
+.only td:last-child {
+  font-weight: 700;
 }
 
-/* Ordini */
-.order {
-  margin-bottom: 0.875rem;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+/* Vendite: a sinistra i dati della vendita, a destra le sue righe, poi una linea. */
+.sales {
+  table-layout: fixed;
 }
-.order-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.625rem 0.875rem;
-  background: var(--accent-soft);
+.sales col {
+  width: 5.3em;
 }
-.order-id {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+.sales col:nth-child(1) {
+  width: var(--info);
 }
-.order-id strong {
-  font-size: 0.9375rem;
+.sales col:nth-child(2) {
+  width: auto;
 }
-.order-time {
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
+.sales col:nth-child(3) {
+  width: 3.2em;
 }
-.tag {
-  padding: 0.0625rem 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--ink-2);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
+.sales tbody tr:first-child > * {
+  padding-top: calc(var(--row) + var(--gap));
 }
-.order-total span {
-  font-size: 0.75rem;
-  color: var(--muted);
+.sales tbody tr:last-child > td,
+.sales tbody th {
+  padding-bottom: calc(var(--row) + var(--gap));
+  border-bottom: 1px solid var(--line);
 }
-.order-total strong {
-  font-size: 1rem;
+.sales tbody th span {
+  font-size: 0.9em;
 }
-.lines {
-  min-width: 720px;
-}
-/* Su schermi larghi le colonne restano allineate da un ordine all'altro. */
-@media (min-width: 900px) {
-  .lines {
-    table-layout: fixed;
-  }
-  .lines thead th:nth-child(2) {
-    width: 4.5rem;
-  }
-  .lines thead th:nth-child(3),
-  .lines thead th:nth-child(4) {
-    width: 8.5rem;
-  }
-  .lines thead th:nth-child(5),
-  .lines thead th:nth-child(7) {
-    width: 7.5rem;
-  }
-  .lines thead th:nth-child(6) {
-    width: 6rem;
-  }
-}
-.lines tbody tr:last-child td {
-  border-bottom: 0;
-}
-.lines .subtotal th,
-.lines .subtotal td {
-  background: var(--soft);
-  border-top: 1px solid var(--line-strong);
-}
-.subtotal-note {
-  margin-left: 0.75rem;
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-.lines .extra th,
-.lines .extra td {
-  font-weight: 400;
-  color: var(--ink-2);
-  border-top: 1px solid var(--line);
-}
-.lines .extra td.total {
-  font-weight: 600;
-  color: var(--ink);
+.sales tbody th span:last-child {
+  display: block;
 }
 
 /* Riepilogo */
-.recap {
-  display: grid;
-  grid-template-columns: 0.9fr 1fr;
-  gap: 1rem;
-  align-items: start;
+.rows thead th:first-child {
+  font-size: 1.15em;
 }
-.recap-side {
-  display: grid;
-  gap: 1rem;
-}
-.panel {
-  padding: 0.875rem 1rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-.panel h3 {
-  margin-bottom: 0.375rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-.rows > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.4375rem 0;
-  border-bottom: 1px solid var(--line);
-}
-.rows > div:last-child {
-  border-bottom: 0;
-}
-.rows dt {
-  color: var(--ink-2);
-}
-.rows dd {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.rows .strong dt,
-.rows .strong dd {
-  font-weight: 700;
-  color: var(--ink);
-}
-.compact th,
-.compact td {
-  padding: 0.4375rem 0;
-}
-.compact th + th,
-.compact td + td {
-  padding-left: 1rem;
-}
-.compact tbody tr:last-child td {
-  border-bottom-color: var(--line-strong);
-}
-.gateway {
-  margin-left: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.cash-total {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.5rem;
-  padding: 0.75rem 0.875rem;
-  font-weight: 700;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: var(--radius-sm);
-}
-.cash-total strong {
-  font-size: 1.25rem;
+.rows thead th + th {
   white-space: nowrap;
 }
-.panel-note {
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--muted);
+/* In fondo e non sulla linea di base, che Chrome ignora quando stampa. */
+.key > * {
+  vertical-align: bottom;
+}
+.key th {
+  padding-bottom: calc(var(--row) + 0.07em);
+}
+.key td {
+  font-size: 1.4em;
+  line-height: 1.15;
+}
+.rows .expense > *,
+.rows .cancelled > * {
+  font-size: 0.95em;
+}
+.recap .expense th,
+.recap .cancelled th {
+  padding-left: 1em;
+}
+.cancelled .num {
+  text-decoration: line-through;
 }
 
-/* Uscite di cassa */
+/* Uscite di cassa: a schermo hanno la loro tabella, il riepilogo ne mostra solo il totale. */
+.report > .report-body > .recap .expense,
+.report > .report-body > .recap .cancelled {
+  display: none;
+}
+.expenses {
+  margin-top: 2rem;
+}
+.expenses h2 {
+  margin-bottom: 0.625rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
 .expense-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  margin-bottom: 1rem;
-  background: var(--soft);
-  border-radius: var(--radius-sm);
 }
 .field-wide {
   flex: 1 1 14rem;
 }
-.expenses {
-  min-width: 640px;
+.expenses table {
+  min-width: 40rem;
 }
-.expenses th:first-child,
-.expenses td:first-child {
-  padding-left: 0;
+.expenses td {
+  padding-block: 0.4rem;
+  border-bottom: 1px solid var(--line);
 }
-/* Uscite annullate: restano visibili ma barrate e fuori dai totali. */
-.expenses tr.cancelled td {
-  color: var(--muted);
-}
-.expenses tr.cancelled .amount {
-  text-decoration: line-through;
-}
-.cancel-note {
+.expenses small {
   display: block;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--warn-ink);
+  color: var(--muted);
 }
 .row-action {
   text-align: right;
@@ -625,30 +408,10 @@ tfoot td {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
-/* Note */
-.notes {
-  margin-top: 2rem;
-  padding-top: 0.875rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-}
-.notes h2 {
-  margin-bottom: 0.25rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-.notes ul {
-  margin: 0;
-  padding-left: 1.125rem;
+.report .table-wrap > .sales {
+  min-width: 44rem;
 }
 
-@media (max-width: 1100px) {
-  .kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 @media (max-width: 720px) {
   .app {
     padding: 0.75rem 0.75rem 2rem;
@@ -657,32 +420,26 @@ tfoot td {
     padding: 1.25rem 1rem;
   }
   .report-header h1 {
-    font-size: 1.375rem;
-  }
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .kpi-value {
-    font-size: 1.25rem;
-  }
-  .recap {
-    grid-template-columns: 1fr;
+    font-size: 1.5em;
   }
 }
 
-/* Foglio A4 per la stampa, con la stessa impaginazione del PDF. Le misure sono in em:
+/* Foglio A4 per la stampa, con la stessa impaginazione del PDF:
    PrintSheet.tsx sceglie --scale e --pad perché la giornata stia in una pagina. */
 .sheet {
-  --row: calc(var(--pad, 1.6) * 0.12em);
-  --info: 11.5em;
+  --ink: #000;
+  --line: transparent;
+  --row: calc(var(--pad, 1.6) * 0.055em);
+  --gap: 0.15em;
+  --info: clamp(10em, 100cqw - 88em, 16.5em);
   display: none;
   container-type: inline-size;
-  font-size: calc(8pt * var(--scale, 1));
+  /* Lo stesso carattere del PDF: più stretto e sempre presente, senza aspettare quello web. */
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: calc(9pt * var(--scale, 1));
   line-height: 1.2;
+  color: var(--ink);
   overflow-wrap: anywhere;
-}
-.sheet.is-wide {
-  --info: 18.5em;
 }
 .sheet.is-measuring {
   position: fixed;
@@ -692,288 +449,37 @@ tfoot td {
   width: 277mm;
   visibility: hidden;
 }
-.sheet ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Linea sottile e nera tra le vendite: grigia uscirebbe a puntini, e Chrome stampa i bordi
+   larghi almeno 1px. */
+.sheet .sales tbody tr:last-child > td,
+.sheet .sales tbody th {
+  position: relative;
 }
-.sheet small {
-  font-size: 0.82em;
-  font-weight: 400;
-  color: var(--muted);
+.sheet .sales tbody tr:last-child > td::after,
+.sheet .sales tbody th::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--ink);
+  transform: scaleY(0.35);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
-.sheet-header {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0.2em 2em;
-  padding-bottom: 0.6em;
-  border-bottom: 0.25em solid var(--brand);
-}
-.sheet-header h1 {
-  font-size: 2.1em;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-.sheet-header > p:not(.sheet-shop) {
-  text-align: right;
-  color: var(--muted);
-}
-.sheet .status {
-  margin: 0 0.7em 0 0;
-  padding: 0.15em 0.8em;
-  font-size: 0.85em;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.sheet-shop {
-  font-size: 1.3em;
-  font-weight: 700;
-  color: var(--ink-2);
-}
-.sheet-header dl,
-.sheet-header dl div {
-  display: flex;
-  gap: 0.5em;
-}
-.sheet-header dl {
-  gap: 1.8em;
-}
-.sheet-header dt {
-  color: var(--muted);
-}
-.sheet .sheet-kpis {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.85em;
-  margin: 1.1em 0 1.3em;
-}
-.sheet-kpis li {
-  padding: 0.6em 1.1em 0.65em;
-  font-size: 0.88em;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--soft);
-  border-radius: 0.6em;
-}
-.sheet-kpis strong {
-  display: block;
-  font-size: 2.05em;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  color: var(--ink);
-}
-.sheet-kpis span {
-  font-weight: 400;
-}
-.sheet-kpis .highlight,
-.sheet-cash {
-  background: var(--accent-soft);
-}
-.sheet-kpis .highlight strong {
-  color: var(--accent);
-}
-.sheet-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 24.5em;
-  gap: 1.75em;
-  align-items: start;
-}
-.sheet h2 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 0.2em;
-  font-size: 1.3em;
-  font-weight: 700;
-  border-bottom: 0.1em solid var(--brand);
-}
-.sheet h2 span {
-  font-size: 0.7em;
-  font-weight: 400;
-  color: var(--muted);
-}
-.sheet th,
-.sheet td {
-  padding: var(--row) 0.6em;
-  font-weight: 400;
-  border-bottom: 0.5pt solid var(--line);
-}
-.sheet thead th {
-  font-size: 0.85em;
-  font-weight: 700;
-  line-height: 1.15;
-  vertical-align: bottom;
-  white-space: normal;
-  border-bottom-color: var(--line-strong);
-}
-.sheet thead th:nth-child(n + 3),
-.sheet aside thead th:nth-child(2) {
-  text-align: right;
-}
-/* Una vendita per blocco: a sinistra i suoi dati, a destra le righe. */
-.sheet-sales {
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-}
-.sheet-sales thead th {
-  padding: 0.3em 0.7em;
-}
-.sheet-sales thead th:first-child {
-  width: calc(var(--info) / 0.85);
-  padding-left: 0;
-}
-.sheet-sales thead th:nth-child(3) {
-  width: 4em;
-}
-.sheet-sales thead th:nth-child(n + 4) {
-  width: 7.4em;
-}
-.sheet-sales thead th:nth-child(7) {
-  width: 6.7em;
-}
-.sheet-sales tbody {
-  break-inside: avoid;
-}
-.sheet-sales tbody tr:first-child > * {
-  border-top: 0.35em solid transparent;
-  background-clip: padding-box;
-}
-.sheet-sales tbody th {
-  color: var(--ink-2);
-  background: var(--accent-soft);
-  border-right: 0.75em solid transparent;
-  border-bottom: 0;
-  border-radius: 0.5em 1.25em 1.25em 0.5em / 0.85em 0.85em 0.5em 0.5em;
-}
-.sheet-sales tbody th strong {
-  margin-right: 0.3em;
-  color: var(--ink);
-}
-.sheet-sales tbody th span {
-  font-size: 0.92em;
-}
-.sheet-sales tbody th span:last-child {
-  display: block;
-}
-.sheet.is-wide .sheet-sales tbody th span:last-child {
-  display: inline;
-}
-.sheet.is-wide .sheet-sales tbody th span:last-child::before {
-  content: "· ";
-}
-.sheet-sales .sum td {
-  font-weight: 700;
-  background-color: var(--soft);
-}
-.sheet-sales .sum small {
+/* Con il testo più piccolo la colonna si allarga e i dati della vendita stanno su una riga. */
+.sheet .sales tbody th span:last-child {
   display: inline-block;
 }
-.sheet-sales .only td:last-child {
-  font-weight: 700;
-}
-.sheet aside section {
-  padding: 0.65em 1.1em 0.7em;
-  border: 0.75pt solid var(--line-strong);
-  border-radius: 0.6em;
-  break-inside: avoid;
-}
-.sheet aside h2 {
-  margin-bottom: 0.45em;
-}
-.sheet aside section + section {
-  margin-top: 0.85em;
-}
-.sheet h3 {
-  margin-bottom: 0.2em;
-  font-size: 1.1em;
-  font-weight: 700;
-}
-.sheet aside th,
-.sheet aside td {
-  padding-inline: 0;
-}
-.sheet aside th + * {
-  padding-left: 0.8em;
-}
-.sheet aside thead th {
-  white-space: nowrap;
-}
-.sheet aside tbody th {
-  color: var(--ink-2);
-}
-.sheet aside .strong > * {
-  font-weight: 700;
-  color: var(--ink);
-}
-.sheet aside tbody tr:last-child > * {
-  border-bottom: 0;
-}
-.sheet-expenses li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0 1em;
-  padding: 0.15em 0 0.25em 0.9em;
-}
-.sheet-expenses small {
-  grid-column: 1 / -1;
-}
-/* L'elenco delle uscite sta nel riepilogo oppure sotto le vendite, mai in entrambi. */
-.sheet-below,
-.sheet.is-below aside .sheet-expenses {
+/* Le singole uscite stanno nel riepilogo oppure sotto le vendite, mai in entrambi. */
+.sheet .sales + .rows,
+.sheet.is-below .recap .expense,
+.sheet.is-below .recap .cancelled {
   display: none;
 }
-.sheet.is-below .sheet-below {
-  display: block;
-  margin-top: 1.1em;
-}
-.sheet-below h2 {
-  margin-bottom: 0.3em;
-  break-after: avoid;
-}
-.sheet-below li {
-  padding-inline: 0 0.6em;
-  break-inside: avoid;
-}
-.sheet-expenses .cancelled {
-  color: var(--muted);
-}
-.sheet-expenses .cancelled .num {
-  text-decoration: line-through;
-}
-.sheet-cash {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0.35em -0.5em 0.4em;
-  padding: 0.3em 0.7em;
-  font-weight: 700;
-  color: var(--accent);
-  border-radius: 0.5em;
-}
-.sheet-cash strong {
-  font-size: 1.45em;
-  font-weight: 700;
-}
-.sheet > footer {
-  display: grid;
-  grid-template-columns: var(--info) 1fr;
-  margin-top: 0.8em;
-  padding-top: 0.7em;
-  font-size: 0.8em;
-  color: var(--muted);
-  border-top: 0.5pt solid var(--line);
-  break-inside: avoid;
-}
-.sheet > footer h2 {
-  display: block;
-  padding: 0;
-  font-size: 1em;
-  border: 0;
+.sheet.is-below .sales + .rows {
+  display: table;
+  max-width: 40em;
+  margin-top: 1em;
 }
 
 @media print {
@@ -990,47 +496,19 @@ tfoot td {
     padding: 0;
   }
   .report {
+    container-type: normal;
     padding: 0;
-    border: 0;
-    border-radius: 0;
     opacity: 1;
   }
   .no-print,
-  .report > :not(.sheet, .watermark) {
+  .report > :not(.sheet) {
     display: none !important;
   }
   .sheet {
     display: block;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
-  /* Se il dispositivo stampa comunque in verticale, il riepilogo va sotto le vendite.
-     Serve la larghezza del foglio: @media guarda la carta predefinita, prima di @page. */
-  @container (max-width: 900px) {
-    .sheet-body {
-      display: block;
-    }
-    .sheet aside {
-      margin-top: 1em;
-      columns: 2;
-    }
-    .sheet aside h2 {
-      column-span: all;
-    }
-  }
-  /* Filigrana ripetuta su ogni pagina della bozza stampata. */
-  .watermark {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 90pt;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    color: rgba(22, 36, 31, 0.07);
-    transform: rotate(-24deg);
-    pointer-events: none;
+  /* Una vendita resta intera, a meno che non sia più lunga di una pagina. */
+  .sheet tbody:not(:has(> tr:nth-child(30))) {
+    break-inside: avoid;
   }
 }
